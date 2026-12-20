@@ -1,0 +1,80 @@
+export function folderId(x){
+ x=x.trim(); if(/^[\w-]{10,}$/.test(x))return x;
+ try{const u=new URL(x); if(u.origin==='https://drive.google.com'){const id=u.pathname.match(/\/folders\/([\w-]+)/)?.[1]||u.searchParams.get('id'); if(id&&/^[\w-]{10,}$/.test(id))return id;}}catch{}
+ throw Error('Нужна ссылка на папку Google Drive или её ID.');
+}
+export async function listFiles(id, api, signal){
+ const found=new Map(), seen=new Set(); let page='';
+ do{
+  const p=new URLSearchParams({q:"'"+folderId(id)+"' in parents and trashed=false",fields:'nextPageToken,files(id,name,mimeType)',pageSize:'1000',orderBy:'name_natural'});
+  if(page)p.set('pageToken',page);
+  const j=await (await api('files?'+p,signal)).json();
+  for(const f of j.files||[]){
+   if(f.id&&(/\.mp3$/i.test(f.name)||f.mimeType==='audio/mpeg')&&f.mimeType!=='application/vnd.google-apps.folder')found.set(f.id,f);
+  }
+  page=j.nextPageToken||''; if(page&&seen.has(page))throw Error('Диск повторил страницу списка.'); seen.add(page);
+ }while(page); return [...found.values()];
+}
+function unsync(b){
+ const out=new Uint8Array(b.length);let n=0;
+ for(let i=0;i<b.length;i++){out[n++]=b[i];if(b[i]===255&&b[i+1]===0)i++;}
+ return out.subarray(0,n);
+}
+function sync(b,i){
+ if(i+4>b.length||b.subarray(i,i+4).some(x=>x>=128))return -1;
+ return (b[i]<<21)|(b[i+1]<<14)|(b[i+2]<<7)|b[i+3];
+}
+function uint(b,i){return new DataView(b.buffer,b.byteOffset+i,4).getUint32(0);}
+// UTF-16 с BOM может сохранять порядок байтов между строками одного кадра.
+function decoder(enc){
+ let endian='utf-16le';
+ return bytes=>{
+  if(enc===0)return Array.from(bytes,x=>String.fromCharCode(x)).join('').replace(/\x00+$/g,'');
+  if(enc===1){
+   if(bytes[0]===254&&bytes[1]===255){endian='utf-16be';bytes=bytes.subarray(2);}
+   else if(bytes[0]===255&&bytes[1]===254){endian='utf-16le';bytes=bytes.subarray(2);}
+  }
+  return new TextDecoder(enc===1?endian:enc===2?'utf-16be':'utf-8').decode(bytes).replace(/\x00+$/g,'');
+ };
+}
+export function tag(b){
+ const out={plain:'',timed:[]};
+ if(b.length<10||String.fromCharCode(...b.subarray(0,3))!=='ID3'||![3,4].includes(b[3]))return out;
+ const major=b[3], flags=b[5], length=sync(b,6);
+ if(length<0)return out;
+ let body=b.subarray(10,Math.min(b.length,10+length));
+ if(major===3&&(flags&128))body=unsync(body);
+ if(major===4&&(flags&16)&&body.length===length&&body.length>=10&&String.fromCharCode(...body.subarray(body.length-10,body.length-7))==='3DI')body=body.subarray(0,body.length-10);
+ let p=0;
+ if(flags&64){if(body.length<4)return out;p=major===4?sync(body,0):4+uint(body,0);if(p<6||p>body.length)return out;}
+ while(p+10<=body.length){
+  const id=String.fromCharCode(...body.subarray(p,p+4));if(!/^[A-Z0-9]{4}$/.test(id))break;
+  const size=major===4?sync(body,p+4):uint(body,p+4), format=body[p+9];p+=10;
+  if(size<0||p+size>body.length)break;
+  let f=body.subarray(p,p+size);p+=size;
+  if(!['USLT','SYLT'].includes(id))continue;
+  if(major===3){if(format&0xc0)continue;if(format&32)f=f.subarray(1);}
+  else{
+   if(format&12)continue;
+   if((flags&128)||(format&2))f=unsync(f);
+   if(format&64)f=f.subarray(1);
+   if(format&1){if(f.length<4||sync(f,0)<0)continue;f=f.subarray(4);}
+  }
+  if(f.length<(id==='USLT'?5:7)||![0,1,2,3].includes(f[0]))continue;
+  const enc=f[0], decode=decoder(enc), w=enc===1||enc===2?2:1;
+  const z=start=>{for(let i=start;i+w<=f.length;i+=w)if(f[i]===0&&(w===1||f[i+1]===0))return i;return -1;};
+  let start=id==='USLT'?4:6, stop=z(start);
+  if(stop<0)continue;decode(f.subarray(start,stop));start=stop+w;
+  if(id==='USLT'){if(!out.plain)out.plain=decode(f.subarray(start)).trim();continue;}
+  if(f[4]!==2)continue;
+  const rows=[];
+  while(start<f.length&&(stop=z(start))>=0&&stop+w+4<=f.length){
+   const line=decode(f.subarray(start,stop)).trim(), ms=uint(f,stop+w);
+   if(line)rows.push({line,ms});start=stop+w+4;
+  }
+  if(rows.length&&!out.timed.length)out.timed=rows.sort((a,b)=>a.ms-b.ms);
+ }
+ return out;
+}
+export function shuffled(n,mix,random=Math.random){const order=Array.from({length:n},(_,i)=>i);if(mix)for(let i=n-1;i>0;i--){const j=Math.floor(random()*(i+1));[order[i],order[j]]=[order[j],order[i]];}return order;}
+export function activeLine(timed,seconds){let lo=0,hi=timed.length;while(lo<hi){const m=(lo+hi)>>1;if(timed[m].ms<=seconds*1000)lo=m+1;else hi=m;}return lo-1;}

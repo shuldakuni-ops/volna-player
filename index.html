@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#101622">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Волна · личный плеер</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <header class="top">
+      <img class="app-icon" src="./icon-192.png" width="48" height="48" alt="">
+      <div><h1>Волна</h1><p>Музыка с Google Диска</p></div>
+    </header>
+    <details id="connection" class="panel connection" open>
+      <summary>Подключение</summary>
+      <div class="fields">
+        <label for="cid">Идентификатор приложения OAuth
+          <input id="cid" placeholder="…apps.googleusercontent.com" autocomplete="off" autocapitalize="none" spellcheck="false" value="658817461099-kha7qhr6ul3lnmjmm95n10g5kg1dlta9.apps.googleusercontent.com">
+        </label>
+        <label for="folder">Ссылка на папку Google Диска или её ID
+          <input id="folder" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://drive.google.com/drive/folders/…" value="">
+        </label>
+        <label class="check"><input id="remember" type="checkbox"> Запомнить ссылку и идентификатор на этом устройстве</label>
+        <div class="actions"><button id="connect" class="primary">Подключить Диск</button><button id="disconnect">Отключить</button></div>
+        <small>Google даёт разрешение на чтение Диска. Плеер читает выбранную папку, без подпапок и записи. Токен хранится только до закрытия страницы.</small>
+        <label class="local-label" for="local">Локальная проверка MP3<input id="local" type="file" accept="audio/mpeg,.mp3" multiple></label>
+      </div>
+    </details>
+    <div id="status" class="status" role="status" aria-live="polite">Выбери папку или локальные MP3.</div>
+    <div class="layout">
+      <section class="panel player" aria-label="Воспроизведение">
+        <span class="section-label">Сейчас играет</span>
+        <strong id="now">Ничего не играет</strong>
+        <audio id="audio" controls preload="metadata"></audio>
+        <div class="controls">
+          <button id="prev">Назад</button>
+          <button id="next">Дальше</button>
+          <button id="shuffle" aria-pressed="false">Перемешать</button>
+        </div>
+        <button id="retry" class="primary" hidden>Повторить загрузку</button>
+        <h2>Текст песни</h2>
+        <div id="lyrics" class="lyrics" aria-label="Текст песни">Здесь появится текст из MP3.</div>
+      </section>
+      <section class="panel library" aria-label="Медиатека">
+        <div class="library-head"><h2>Медиатека</h2><small id="count" aria-live="polite"></small></div>
+        <label for="search">Поиск в очереди<input id="search" type="search" autocomplete="off" placeholder="Название трека"></label>
+        <div id="tracks" class="tracks" role="group" aria-label="Очередь треков"></div>
+      </section>
+    </div>
+  </main>
+  <script src="https://accounts.google.com/gsi/client" async></script>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>
