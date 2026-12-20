@@ -1,4 +1,5 @@
-import {folderId,listFiles,tag,shuffled,activeLine} from './core.mjs';
+import {folderId,listFiles,tag,shuffled,activeLine,legacyAlbum,tagLength,MAX_TAG} from './core.mjs?v=album2';
+import {coverCard,embeddedCard,sessionRecord} from './display.mjs?v=album2';
 
 const $=id=>document.getElementById(id);
 const audio=$('audio'), retry=$('retry'), remember=$('remember');
@@ -7,7 +8,15 @@ const media=navigator.mediaSession;
 const storageKey='volna.settings';
 let token='', expires=0, queue=[], order=[], cursor=-1, mix=false;
 let url='', abort, generation=0, timed=[], active=-1, scan, connectedFolder='', connectedClient='';
-let pendingNext, expiryTimer;
+let pendingNext, expiryTimer, auditController;
+const tabKey='volna:v2:tab-session';
+function forgetSession(){try{sessionStorage.removeItem(tabKey);}catch{}}
+function saveSession(){
+ if(!$('keepSession').checked||!token||!connectedFolder||!connectedClient){forgetSession();return;}
+ try{sessionStorage.setItem(tabKey,JSON.stringify({token,expires,folder:connectedFolder,cid:connectedClient}));}
+ catch{forgetSession();}
+}
+$('keepSession').onchange=saveSession;
 const status=s=>$('status').textContent=s;
 const expiredMessage='Сессия истекла. Подключи Диск снова.';
 
@@ -32,6 +41,7 @@ try{
 }catch{}
 
 function clearToken(){
+  forgetSession();
   token='';
   expires=0;
   clearTimeout(expiryTimer);
@@ -51,11 +61,11 @@ function setToken(accessToken,lifetime){
 document.addEventListener('visibilitychange',checkExpiry);
 window.addEventListener('focus',checkExpiry);
 
-async function api(path,signal){
+async function api(path,signal,range){
   if(!token||Date.now()>=expires)throw Error(expiredMessage);
   const requestToken=token;
   const r=await fetch('https://www.googleapis.com/drive/v3/'+path,{
-    cache:'no-store',headers:{Authorization:'Bearer '+requestToken},signal
+    cache:'no-store',headers:{Authorization:'Bearer '+requestToken,...(range?{Range:range}:{})},signal
   });
   if(r.status===401){
     if(token===requestToken){
@@ -119,6 +129,7 @@ function release(){
 function retryVisible(visible){if(retry)retry.hidden=!visible;}
 if(retry)retry.onclick=()=>play(cursor);
 function clearPlayer(){
+  $('art').removeAttribute('src'); $('art').hidden=true; $('album').textContent=''; $('artNote').textContent='';
   retryVisible(false);
   forgetNext();
   ++generation;
@@ -132,6 +143,7 @@ function clearPlayer(){
   if(media){media.metadata=null;media.playbackState='none';}
 }
 function setQueue(items){
+  stopAudit();
   clearPlayer();
   queue=items;
   order=shuffled(queue.length,mix);
@@ -191,11 +203,27 @@ function draw(data){
   }else l.textContent=data.plain||'В этом файле распознаваемый встроенный текст не найден.';
 }
 async function readTag(blob){
-  const header=new Uint8Array(await blob.slice(0,10).arrayBuffer());
-  if(header.length<10||header[0]!==73||header[1]!==68||header[2]!==51||
-    ![3,4].includes(header[3])||header.subarray(6).some(byte=>byte>=128))return {plain:'',timed:[]};
-  const length=(header[6]<<21)|(header[7]<<14)|(header[8]<<7)|header[9];
-  return tag(new Uint8Array(await blob.slice(0,10+length).arrayBuffer()));
+ const n=tagLength(new Uint8Array(await blob.slice(0,10).arrayBuffer()));
+ const data=n&&n<=MAX_TAG?tag(new Uint8Array(await blob.slice(0,n).arrayBuffer())):{plain:'',timed:[]};
+ if(!data.album&&blob.size>=128)data.album=legacyAlbum(new Uint8Array(await blob.slice(-128).arrayBuffer()));
+ return data;
+}
+function showCard(title,artist,album,png,note){
+ $('now').textContent=title;
+ $('album').textContent=[artist,album||'Альбом не указан'].filter(Boolean).join(' · ');
+ $('artNote').textContent=note;
+ const img=$('art'); if(png){img.src=png;img.hidden=false;}else{img.removeAttribute('src');img.hidden=true;}
+ if(media&&'MediaMetadata'in window)try{media.metadata=new MediaMetadata({title,artist,album,artwork:png?[{src:png,sizes:'512x512',type:'image/png'}]:[]});}catch{}
+}
+async function applyCard(file,data,g){
+ const filename=file.name.replace(/\.mp3$/i,''), title=data.title||filename, artist=data.artist||'', album=data.album||'';
+ const fallback=()=>coverCard(artist+'\n'+(album||filename),album||title);
+ let png=null;
+ if(data.cover)try{png=await embeddedCard(data.cover);}catch{}
+ if(g!==generation)return;
+ const note=png?'Обложка из файла':'Обложка плеера';
+ if(!png)try{png=fallback();}catch{}
+ showCard(title,artist,album,png,note);
 }
 async function play(i){
   if(i<0||i>=order.length)return;
@@ -209,6 +237,7 @@ async function play(i){
   const f=queue[order[i]];
   const prefetched=takeNext(f);
   if(prefetched)controller.signal.addEventListener('abort',()=>prefetched.controller.abort(),{once:true});
+  $('art').hidden=true; $('art').removeAttribute('src'); $('artNote').textContent=''; $('album').textContent='';
   $('now').textContent=f.name;
   $('lyrics').textContent='Читаю MP3…';
   timed=[];
@@ -216,7 +245,7 @@ async function play(i){
   render();
   if(media){
     media.playbackState='none';
-    if('MediaMetadata'in window)media.metadata=new MediaMetadata({title:f.name.replace(/\.mp3$/i,'')});
+    if('MediaMetadata'in window)try{media.metadata=new MediaMetadata({title:f.name.replace(/\.mp3$/i,'')});}catch{}
   }
   try{
     // Когда файл готов заранее или локальный, play() вызывается в обработчике жеста.
@@ -233,9 +262,9 @@ async function play(i){
     prepareNext();
     try{
       const parsed=await readTag(blob);
-      if(g===generation)draw(parsed);
+      if(g===generation){draw(parsed);await applyCard(f,parsed,g);}
     }catch{
-      if(g===generation)$('lyrics').textContent='Не удалось прочитать встроенный текст MP3.';
+      if(g===generation){$('lyrics').textContent='Не удалось прочитать встроенный текст MP3.';await applyCard(f,{},g);}
     }
   }catch(e){
     if(g===generation){
@@ -293,6 +322,7 @@ if(media){
   for(const event of ['play','pause','ended'])audio.addEventListener(event,playbackState);
 }
 $('local').onchange=()=>{
+  stopAudit();
   scan?.abort();
   $('connect').disabled=false;
   connectedFolder='';
@@ -302,6 +332,7 @@ $('local').onchange=()=>{
   status('Локальные файлы: '+queue.length);
 };
 $('disconnect').onclick=()=>{
+  stopAudit();
   scan?.abort();
   $('connect').disabled=false;
   connectedFolder='';
@@ -351,6 +382,7 @@ $('connect').onclick=()=>{
             else setQueue(rows);
             connectedFolder=id;
             connectedClient=cid;
+            saveSession();
             status(rows.length?'Google Drive: '+rows.length+' MP3.':'В этой папке нет MP3 (подпапки не сканируются).');
             $('connect').disabled=false;
           }
@@ -365,3 +397,58 @@ audio.addEventListener('error',()=>{
     status('Не удалось декодировать аудио. Проверь файл и формат.');
   }
 });
+
+async function restoreTab(){
+ let raw='';try{raw=sessionStorage.getItem(tabKey);}catch{return;}
+ if(!raw)return;
+ const saved=sessionRecord(raw,Date.now());
+ if(!saved){forgetSession();status(expiredMessage);return;}
+ // No popup, credential refresh or new grant: use only the same unexpired tab grant.
+ $('keepSession').checked=true;$('folder').value=saved.folder;$('cid').value=saved.cid;
+ token=saved.token;expires=saved.expires;expiryTimer=setTimeout(checkExpiry,Math.max(0,expires-Date.now()));
+ scan?.abort();const ctrl=new AbortController();scan=ctrl;$('connect').disabled=true;
+ status('Восстанавливаю подключение этой вкладки…');
+ try{
+  const rows=await listFiles(saved.folder,api,ctrl.signal);if(ctrl.signal.aborted)return;
+  connectedFolder=saved.folder;connectedClient=saved.cid;setQueue(rows);
+  status('Google Drive: '+rows.length+' MP3. Подключение восстановлено.');
+ }catch(e){if(!ctrl.signal.aborted){clearToken();status(e.message);}}
+ finally{if(scan===ctrl)$('connect').disabled=false;}
+}
+function stopAudit(){auditController?.abort();auditController=null;$('audit').textContent='Проверить альбомы и обложки';$('auditState').textContent='';}
+async function partial(file,start,end,signal,fromEnd=false){
+ if(file.file){const blob=fromEnd?file.file.slice(-end):file.file.slice(start,end+1);return new Uint8Array(await blob.arrayBuffer());}
+ const range=fromEnd?'bytes=-'+end:'bytes='+start+'-'+end;
+ const r=await api('files/'+encodeURIComponent(file.id)+'?alt=media',signal,range);
+ if(r.status!==206){try{await r.body?.cancel();}catch{}throw Error('Сервер не поддерживает чтение частями');}
+ return new Uint8Array(await r.arrayBuffer());
+}
+async function inspectTags(file,signal){
+ let head=await partial(file,0,16383,signal), n=tagLength(head), data={};
+ if(n>MAX_TAG)throw Error('Нестандартно большой тег');
+ if(n>head.length){
+  const tail=await partial(file,head.length,n-1,signal);
+  if(tail.length!==n-head.length)throw Error('Усечённый тег');
+  const bytes=new Uint8Array(n);bytes.set(head);bytes.set(tail,head.length);head=bytes;
+ }
+ if(n)data=tag(head);
+ if(!data.album)data.album=legacyAlbum(await partial(file,0,128,signal,true));
+ return {album:!!data.album,cover:!!data.cover};
+}
+$('audit').onclick=async()=>{
+ if(auditController){auditController.abort();return;}
+ if(!queue.length){$('auditState').textContent='Сначала подключи папку или выбери локальные MP3.';return;}
+ const files=[...queue],ctrl=new AbortController();auditController=ctrl;
+ $('audit').textContent='Остановить проверку';
+ let next=0,done=0,album=0,cover=0,both=0,errors=0;
+ const paint=label=>{$('auditState').textContent=label+' '+done+' / '+files.length+'; с альбомом: '+album+'; с обложкой: '+cover+'; с обоими: '+both+'; не проверено из-за ошибок: '+errors+'.';};
+ const worker=async()=>{while(next<files.length&&!ctrl.signal.aborted){
+  const f=files[next++];try{const m=await inspectTags(f,ctrl.signal);if(ctrl.signal.aborted)break;album+=+m.album;cover+=+m.cover;both+=+(m.album&&m.cover);}
+  catch{if(ctrl.signal.aborted)break;errors++;}done++;
+  if(auditController===ctrl&&(done%10===0||done===files.length))paint('Проверено:');
+  if(!f.file&&(!token||Date.now()>=expires)){ctrl.abort();break;}
+ }};
+ paint('Проверено:');await Promise.all([worker(),worker(),worker()]);
+ if(auditController===ctrl){paint(ctrl.signal.aborted?'Остановлено:':'Готово:');auditController=null;$('audit').textContent='Проверить альбомы и обложки';}
+};
+restoreTab();

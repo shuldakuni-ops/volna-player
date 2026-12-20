@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=album2">
 </head>
 <body>
   <main>
@@ -29,8 +29,9 @@
           <input id="folder" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://drive.google.com/drive/folders/…" value="">
         </label>
         <label class="check"><input id="remember" type="checkbox"> Запомнить ссылку и идентификатор на этом устройстве</label>
+        <label class="check"><input id="keepSession" type="checkbox"> Не отключать Диск при обновлении этой вкладки</label>
         <div class="actions"><button id="connect" class="primary">Подключить Диск</button><button id="disconnect">Отключить</button></div>
-        <small>Google даёт разрешение на чтение Диска. Плеер читает выбранную папку, без подпапок и записи. Токен хранится только до закрытия страницы.</small>
+        <small>Google даёт разрешение на чтение Диска. Плеер читает выбранную папку, без подпапок и записи. Без галочки доступ остаётся только в памяти страницы. С галочкой временный ключ Google сохраняется в этой вкладке до истечения срока или отключения Диска. На общем устройстве не включай.</small>
         <label class="local-label" for="local">Локальная проверка MP3<input id="local" type="file" accept="audio/mpeg,.mp3" multiple></label>
       </div>
     </details>
@@ -38,7 +39,7 @@
     <div class="layout">
       <section class="panel player" aria-label="Воспроизведение">
         <span class="section-label">Сейчас играет</span>
-        <strong id="now">Ничего не играет</strong>
+        <div class="record"><img id="art" width="104" height="104" hidden alt="Обложка текущего трека"><div><strong id="now">Ничего не играет</strong><p id="album"></p><small id="artNote"></small></div></div>
         <audio id="audio" controls preload="metadata"></audio>
         <div class="controls">
           <button id="prev">Назад</button>
@@ -52,11 +53,12 @@
       <section class="panel library" aria-label="Медиатека">
         <div class="library-head"><h2>Медиатека</h2><small id="count" aria-live="polite"></small></div>
         <label for="search">Поиск в очереди<input id="search" type="search" autocomplete="off" placeholder="Название трека"></label>
+        <details class="metaAudit"><summary>Проверка тегов</summary><p>Читает только теги MP3 выбранной папки, без изменения файлов.</p><button id="audit">Проверить альбомы и обложки</button><small id="auditState" role="status"></small></details>
         <div id="tracks" class="tracks" role="group" aria-label="Очередь треков"></div>
       </section>
     </div>
   </main>
   <script src="https://accounts.google.com/gsi/client" async></script>
-  <script type="module" src="./app.mjs"></script>
+  <script type="module" src="./app.mjs?v=album2"></script>
 </body>
 </html>

@@ -37,28 +37,66 @@ function decoder(enc){
   return new TextDecoder(enc===1?endian:enc===2?'utf-16be':'utf-8').decode(bytes).replace(/\x00+$/g,'');
  };
 }
+export const MAX_TAG=16*1024*1024, MAX_COVER=8*1024*1024;
+export function tagLength(h){
+ if(h.length<10||h[0]!==73||h[1]!==68||h[2]!==51||![2,3,4].includes(h[3]))return 0;
+ const n=sync(h,6);return n<0?0:10+n;
+}
+function picture(f,v22){
+ const enc=f[0];if(enc>3||f.length<6)return null;
+ const split=v22?3:f.indexOf(0,1);if(split<1||split>128)return null;
+ const kind=f[split+1];
+ // Do not display external URLs, logos or artist portraits as album artwork.
+ if(![0,3,4].includes(kind))return null;
+ const width=enc===1||enc===2?2:1;
+ let p=split+2;while(p+width<=f.length&&(f[p]!==0||(width===2&&f[p+1]!==0)))p+=width;
+ const bytes=f.subarray(p+width);
+ if(bytes.length<10||bytes.length>MAX_COVER)return null;
+ let mime='';
+ if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)mime='image/jpeg';
+ else if(bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71&&bytes[4]===13&&bytes[5]===10&&bytes[6]===26&&bytes[7]===10)mime='image/png';
+ else if(String.fromCharCode(...bytes.subarray(0,4))==='RIFF'&&String.fromCharCode(...bytes.subarray(8,12))==='WEBP')mime='image/webp';
+ else if(['GIF87a','GIF89a'].includes(String.fromCharCode(...bytes.subarray(0,6))))mime='image/gif';
+ return mime?{kind,mime,bytes}:null;
+}
+export function legacyAlbum(b){
+ if(b.length!==128||String.fromCharCode(...b.subarray(0,3))!=='TAG')return '';
+ return decoder(0)(b.subarray(63,93)).replace(/\x00.*$/s,'').trim();
+}
 export function tag(b){
  const out={plain:'',timed:[]};
- if(b.length<10||String.fromCharCode(...b.subarray(0,3))!=='ID3'||![3,4].includes(b[3]))return out;
+ if(b.length<10||String.fromCharCode(...b.subarray(0,3))!=='ID3'||![2,3,4].includes(b[3]))return out;
  const major=b[3], flags=b[5], length=sync(b,6);
  if(length<0)return out;
  let body=b.subarray(10,Math.min(b.length,10+length));
- if(major===3&&(flags&128))body=unsync(body);
+ if(major<4&&(flags&128))body=unsync(body);
  if(major===4&&(flags&16)&&body.length===length&&body.length>=10&&String.fromCharCode(...body.subarray(body.length-10,body.length-7))==='3DI')body=body.subarray(0,body.length-10);
  let p=0;
- if(flags&64){if(body.length<4)return out;p=major===4?sync(body,0):4+uint(body,0);if(p<6||p>body.length)return out;}
- while(p+10<=body.length){
-  const id=String.fromCharCode(...body.subarray(p,p+4));if(!/^[A-Z0-9]{4}$/.test(id))break;
-  const size=major===4?sync(body,p+4):uint(body,p+4), format=body[p+9];p+=10;
+ if(major===2&&(flags&64))return out;
+ if(major>=3&&(flags&64)){if(body.length<4)return out;p=major===4?sync(body,0):4+uint(body,0);if(p<6||p>body.length)return out;}
+ const v22=major===2, fh=v22?6:10, names={PIC:'APIC',TAL:'TALB',TT2:'TIT2',TP1:'TPE1',ULT:'USLT',SLT:'SYLT'};
+ while(p+fh<=body.length){
+  const key=String.fromCharCode(...body.subarray(p,p+(v22?3:4)));if(!/^[A-Z0-9]+$/.test(key))break;
+  const id=v22?names[key]:key;
+  const size=v22?(body[p+3]*65536+body[p+4]*256+body[p+5]):major===4?sync(body,p+4):uint(body,p+4), format=v22?0:body[p+9];p+=fh;
   if(size<0||p+size>body.length)break;
   let f=body.subarray(p,p+size);p+=size;
-  if(!['USLT','SYLT'].includes(id))continue;
-  if(major===3){if(format&0xc0)continue;if(format&32)f=f.subarray(1);}
+  if(!['USLT','SYLT','APIC','TALB','TPE1','TIT2'].includes(id))continue;
+  if(major<4){if(format&0xc0)continue;if(format&32)f=f.subarray(1);}
   else{
    if(format&12)continue;
    if((flags&128)||(format&2))f=unsync(f);
    if(format&64)f=f.subarray(1);
    if(format&1){if(f.length<4||sync(f,0)<0)continue;f=f.subarray(4);}
+  }
+  if(id==='APIC'){
+   const pic=picture(f,v22);if(pic&&(!out.cover||({3:3,0:2,4:1}[pic.kind]>{3:3,0:2,4:1}[out.cover.kind])))out.cover=pic;
+   continue;
+  }
+  if(['TALB','TIT2','TPE1'].includes(id)){
+   const key={TALB:'album',TIT2:'title',TPE1:'artist'}[id];
+   if(!out[key]&&f.length>1&&f.length<=65536&&f[0]<4)out[key]=decoder(f[0])(f.subarray(1)).split('\x00').filter(Boolean).join(' / ').trim();
+   continue;
   }
   if(f.length<(id==='USLT'?5:7)||![0,1,2,3].includes(f[0]))continue;
   const enc=f[0], decode=decoder(enc), w=enc===1||enc===2?2:1;

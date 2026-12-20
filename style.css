@@ -44,3 +44,5 @@ audio { display: block; width: 100%; }
 .tracks button[aria-current=true] { background: #294d5a; border-color: #54d7cd; color: #a4f6e8; font-weight: 700; }
 [hidden] { display: none !important; }
 @media (min-width: 768px) { .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .fields { grid-template-columns: 1fr 1fr; } .fields > .check, .fields > .actions, .fields > small, .local-label { grid-column: 1 / -1; } .lyrics { max-height: 56dvh; } .tracks { max-height: 66dvh; } }
+
+.record {display:flex;align-items:center;gap:14px;min-height:54px}.record>div{min-width:0}.record img{width:clamp(72px,23vw,128px);height:auto;aspect-ratio:1;object-fit:contain;flex:none;border-radius:12px;background:#111b2b}.record p,.record small{overflow-wrap:anywhere;display:block;margin-top:5px}.record p{color:#d3deeb}.record small,.metaAudit small{font-size:.77rem;color:#adc4d2}.metaAudit summary{cursor:pointer}.metaAudit p,.metaAudit button,.metaAudit small{display:block;margin:7px 0}
