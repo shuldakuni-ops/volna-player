@@ -6,7 +6,7 @@ export function folderId(x){
 export async function listFiles(id, api, signal){
  const found=new Map(), seen=new Set(); let page='';
  do{
-  const p=new URLSearchParams({q:"'"+folderId(id)+"' in parents and trashed=false",fields:'nextPageToken,files(id,name,mimeType)',pageSize:'1000',orderBy:'name_natural'});
+  const p=new URLSearchParams({q:"'"+folderId(id)+"' in parents and trashed=false",fields:'nextPageToken,files(id,name,mimeType,modifiedTime,size)',pageSize:'1000',orderBy:'name_natural'});
   if(page)p.set('pageToken',page);
   const j=await (await api('files?'+p,signal)).json();
   for(const f of j.files||[]){
@@ -74,14 +74,14 @@ export function tag(b){
  let p=0;
  if(major===2&&(flags&64))return out;
  if(major>=3&&(flags&64)){if(body.length<4)return out;p=major===4?sync(body,0):4+uint(body,0);if(p<6||p>body.length)return out;}
- const v22=major===2, fh=v22?6:10, names={PIC:'APIC',TAL:'TALB',TT2:'TIT2',TP1:'TPE1',ULT:'USLT',SLT:'SYLT'};
+ const v22=major===2, fh=v22?6:10, names={PIC:'APIC',TAL:'TALB',TT2:'TIT2',TP1:'TPE1',TP2:'TPE2',TPA:'TPOS',TRK:'TRCK',ULT:'USLT',SLT:'SYLT'};
  while(p+fh<=body.length){
   const key=String.fromCharCode(...body.subarray(p,p+(v22?3:4)));if(!/^[A-Z0-9]+$/.test(key))break;
   const id=v22?names[key]:key;
   const size=v22?(body[p+3]*65536+body[p+4]*256+body[p+5]):major===4?sync(body,p+4):uint(body,p+4), format=v22?0:body[p+9];p+=fh;
   if(size<0||p+size>body.length)break;
   let f=body.subarray(p,p+size);p+=size;
-  if(!['USLT','SYLT','APIC','TALB','TPE1','TIT2'].includes(id))continue;
+  if(!['USLT','SYLT','APIC','TALB','TPE1','TIT2','TPE2','TPOS','TRCK'].includes(id))continue;
   if(major<4){if(format&0xc0)continue;if(format&32)f=f.subarray(1);}
   else{
    if(format&12)continue;
@@ -93,8 +93,8 @@ export function tag(b){
    const pic=picture(f,v22);if(pic&&(!out.cover||({3:3,0:2,4:1}[pic.kind]>{3:3,0:2,4:1}[out.cover.kind])))out.cover=pic;
    continue;
   }
-  if(['TALB','TIT2','TPE1'].includes(id)){
-   const key={TALB:'album',TIT2:'title',TPE1:'artist'}[id];
+  if(['TALB','TIT2','TPE1','TPE2','TPOS','TRCK'].includes(id)){
+   const key={TALB:'album',TIT2:'title',TPE1:'artist',TPE2:'albumArtist',TPOS:'disc',TRCK:'track'}[id];
    if(!out[key]&&f.length>1&&f.length<=65536&&f[0]<4)out[key]=decoder(f[0])(f.subarray(1)).split('\x00').filter(Boolean).join(' / ').trim();
    continue;
   }

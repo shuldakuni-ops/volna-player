@@ -9,7 +9,7 @@ export function sessionRecord(raw,now){
   return {token:v.token,expires:v.expires,folder:v.folder,cid:v.cid};
  }catch{return null;}
 }
-function board(){const canvas=document.createElement('canvas');canvas.width=canvas.height=512;return [canvas,canvas.getContext('2d')];}
+function board(size=512){const canvas=document.createElement('canvas');canvas.width=canvas.height=size;return [canvas,canvas.getContext('2d')];}
 export function coverCard(seed,text){
  let hash=2166136261;for(const c of seed){hash=Math.imul(hash^c.codePointAt(0),16777619)>>>0;}
  const [canvas,c]=board();if(!c)return '';
@@ -22,14 +22,14 @@ export function coverCard(seed,text){
  c.fillText(initials,30,360,440);c.font='bold 23px system-ui, sans-serif';c.fillText('ВОЛНА',34,460);
  return canvas.toDataURL('image/png');
 }
-export async function embeddedCard(pic){
+export async function embeddedCard(pic,size=512){
  const u=URL.createObjectURL(new Blob([pic.bytes],{type:pic.mime}));const img=new Image();
  try{
   await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=u;});
   if(!(img.naturalWidth>0&&img.naturalHeight>0))return '';
-  const [canvas,c]=board();if(!c)return '';
-  const k=Math.min(512/img.naturalWidth,512/img.naturalHeight),w=img.naturalWidth*k,h=img.naturalHeight*k;
-  c.fillStyle='#101622';c.fillRect(0,0,512,512);c.drawImage(img,(512-w)/2,(512-h)/2,w,h);
-  return canvas.toDataURL('image/png');
+  const [canvas,c]=board(size);if(!c)return '';
+  const k=Math.min(size/img.naturalWidth,size/img.naturalHeight),w=img.naturalWidth*k,h=img.naturalHeight*k;
+  c.fillStyle='#101622';c.fillRect(0,0,size,size);c.drawImage(img,(size-w)/2,(size-h)/2,w,h);
+  return size<512?canvas.toDataURL('image/jpeg',.78):canvas.toDataURL('image/png');
  }finally{URL.revokeObjectURL(u);}
 }

@@ -1,5 +1,7 @@
-import {folderId,listFiles,tag,shuffled,activeLine,legacyAlbum,tagLength,MAX_TAG} from './core.mjs?v=album2';
-import {coverCard,embeddedCard,sessionRecord} from './display.mjs?v=album2';
+import {folderId,listFiles,tag,shuffled,activeLine,legacyAlbum,tagLength,MAX_TAG} from './core.mjs?v=album3';
+import {coverCard,embeddedCard,sessionRecord} from './display.mjs?v=album3';
+
+import {createCatalog} from './catalog.mjs?v=album3';
 
 const $=id=>document.getElementById(id);
 const audio=$('audio'), retry=$('retry'), remember=$('remember');
@@ -8,7 +10,31 @@ const media=navigator.mediaSession;
 const storageKey='volna.settings';
 let token='', expires=0, queue=[], order=[], cursor=-1, mix=false;
 let url='', abort, generation=0, timed=[], active=-1, scan, connectedFolder='', connectedClient='';
-let pendingNext, expiryTimer, auditController;
+let pendingNext, expiryTimer, albumOnly=false, localEpoch=0, trackButtons=new Map(), renderedCurrent=-1;
+const catalog=createCatalog({api,onPlayAlbum:playAlbum,onPlayFile:playFromLibrary,getSearch:()=>$('search').value,
+ thumbnail:cover=>embeddedCard(cover,192),onViewChange:()=>{}});
+function librarySync(){
+ const scope=connectedFolder&&connectedClient?connectedClient+':'+connectedFolder:'local:'+localEpoch;
+ catalog.setFiles(queue,scope,queue.length>0&&!!connectedFolder&&!!remember?.checked);
+}
+function playAlbum(ids,start=0){
+ const pos=new Map(queue.map((f,i)=>[f.id,i]));const selected=ids.map(id=>pos.get(id)).filter(i=>i!==undefined);
+ if(!selected.length)return;const first=selected[Math.max(0,Math.min(start,selected.length-1))];
+ albumOnly=true;order=mix?[first,...shuffled(selected.length,true).map(i=>selected[i]).filter(i=>i!==first)]:selected;
+ play(order.indexOf(first));
+}
+function playFromLibrary(id){
+ const i=queue.findIndex(f=>f.id===id);if(i<0)return;
+ if(albumOnly||!order.includes(i)){albumOnly=false;order=shuffled(queue.length,mix);}
+ play(order.indexOf(i));
+}
+function updateCurrent(){
+ const index=cursor<0?-1:order[cursor];
+ if(renderedCurrent!==index){trackButtons.get(renderedCurrent)?.setAttribute('aria-current','false');
+ trackButtons.get(index)?.setAttribute('aria-current','true');renderedCurrent=index;}
+ catalog.setCurrent(queue[index]?.id??'');
+}
+
 const tabKey='volna:v2:tab-session';
 function forgetSession(){try{sessionStorage.removeItem(tabKey);}catch{}}
 function saveSession(){
@@ -35,7 +61,7 @@ try{
       $('folder').value=saved.folder||$('folder').value;
       remember.checked=true;
     }
-    remember.onchange=saveSettings;
+    remember.onchange=()=>{saveSettings();librarySync();};
     for(const id of ['cid','folder'])$(id).addEventListener('change',saveSettings);
   }
 }catch{}
@@ -141,13 +167,14 @@ function clearPlayer(){
   $('now').textContent='Ничего не играет';
   $('lyrics').textContent='Здесь появится текст из MP3.';
   if(media){media.metadata=null;media.playbackState='none';}
+  if($('mini'))$('mini').hidden=true; updateTransport();
 }
 function setQueue(items){
-  stopAudit();
+  albumOnly=false;
   clearPlayer();
   queue=items;
   order=shuffled(queue.length,mix);
-  render();
+  render();updateTransport();
 }
 function refreshQueue(items){
   // Сохраняем идентичность файлов, очередь и позицию при обновлении той же папки.
@@ -162,30 +189,31 @@ function refreshQueue(items){
   const used=new Set(previous);
   queue=updated;
   if(current&&!positions.has(current.id)){
-    clearPlayer();
+    clearPlayer();albumOnly=false;
     order=shuffled(queue.length,mix);
   }else{
-    order=previous.concat(shuffled(queue.length,mix).filter(index=>!used.has(index)));
+    order=albumOnly?previous:previous.concat(shuffled(queue.length,mix).filter(index=>!used.has(index)));
     cursor=current?order.indexOf(positions.get(current.id)):-1;
     prepareNext();
   }
   render();
 }
 function render(){
-  const q=$('search').value.toLocaleLowerCase().trim();
-  const box=$('tracks'), frag=document.createDocumentFragment();
-  let n=0;
+  const q=$('search').value.toLocaleLowerCase().trim(), box=$('tracks'), frag=document.createDocumentFragment();
+  trackButtons=new Map();let n=0;
   for(let i=0;i<queue.length;i++){
-    if(!queue[i].name.toLocaleLowerCase().includes(q))continue;
-    n++;
-    const b=document.createElement('button');
-    b.textContent=queue[i].name;
-    b.setAttribute('aria-current',String(order[cursor]===i));
-    b.onclick=()=>play(order.indexOf(i));
-    frag.append(b);
+    const f=queue[i], meta=catalog.libraryMeta(f.id), name=f.name.replace(/\.mp3$/i,'');
+    if(q&&!(name+' '+(meta?.artist||'')+' '+(meta?.title||'')+' '+(meta?.album||'')).toLocaleLowerCase().includes(q))continue;
+    n++;const b=document.createElement('button');b.className='track-row';b.type='button';
+    const number=document.createElement('span');number.className='track-number';number.textContent=String(i+1).padStart(2,'0');number.setAttribute('aria-hidden','true');
+    const label=document.createElement('span');label.className='track-label';label.textContent=meta?.title||name;
+    if(meta?.album||meta?.artist){const sub=document.createElement('small');sub.className='track-sub';sub.textContent=[meta.artist,meta.album].filter(Boolean).join(' · ');label.append(sub);}
+    b.append(number,label); b.setAttribute('aria-current',String(order[cursor]===i)); b.onclick=()=>playFromLibrary(f.id);
+    frag.append(b);trackButtons.set(i,b);
   }
-  box.replaceChildren(frag);
-  $('count').textContent=n+' из '+queue.length+' треков';
+  if(!n){const note=document.createElement('p');note.className='library-empty';note.textContent=queue.length?'Совпадений нет. Попробуй другое название.':'Твоя музыкальная библиотека появится здесь после подключения.';frag.append(note);}
+  box.replaceChildren(frag);renderedCurrent=cursor<0?-1:order[cursor];
+  $('count').textContent=q?n+' из '+queue.length+' треков':queue.length+' треков';
 }
 function draw(data){
   timed=data.timed;
@@ -212,6 +240,9 @@ function showCard(title,artist,album,png,note){
  $('now').textContent=title;
  $('album').textContent=[artist,album||'Альбом не указан'].filter(Boolean).join(' · ');
  $('artNote').textContent=note;
+ $('miniTitle').textContent=title;
+ if($('miniSub'))$('miniSub').textContent=artist||album||'Волна';
+ const miniArt=$('miniArt');if(png){miniArt.src=png;miniArt.hidden=false;}else{miniArt.hidden=true;miniArt.removeAttribute('src');}
  const img=$('art'); if(png){img.src=png;img.hidden=false;}else{img.removeAttribute('src');img.hidden=true;}
  if(media&&'MediaMetadata'in window)try{media.metadata=new MediaMetadata({title,artist,album,artwork:png?[{src:png,sizes:'512x512',type:'image/png'}]:[]});}catch{}
 }
@@ -239,10 +270,12 @@ async function play(i){
   if(prefetched)controller.signal.addEventListener('abort',()=>prefetched.controller.abort(),{once:true});
   $('art').hidden=true; $('art').removeAttribute('src'); $('artNote').textContent=''; $('album').textContent='';
   $('now').textContent=f.name;
+  $('miniTitle').textContent=f.name.replace(/\.mp3$/i,'');if($('miniSub'))$('miniSub').textContent='';
+  $('miniArt').hidden=true;$('miniArt').removeAttribute('src');$('mini').hidden=false;updateTransport();
   $('lyrics').textContent='Читаю MP3…';
   timed=[];
   active=-1;
-  render();
+  updateCurrent();
   if(media){
     media.playbackState='none';
     if('MediaMetadata'in window)try{media.metadata=new MediaMetadata({title:f.name.replace(/\.mp3$/i,'')});}catch{}
@@ -302,13 +335,14 @@ $('shuffle').onclick=()=>{
   const history=order.slice(0,cursor+1);
   const played=new Set(history);
   mix=!mix;
-  order=history.concat(shuffled(queue.length,mix).filter(i=>!played.has(i)));
+  const tail=albumOnly?order.filter(i=>!played.has(i)):queue.map((f,i)=>i).filter(i=>!played.has(i));
+  order=history.concat(shuffled(tail.length,mix).map(index=>tail[index]));
   prepareNext();
   $('shuffle').setAttribute('aria-pressed',String(mix));
-  $('shuffle').textContent=mix?'Перемешивание включено':'Перемешать';
+  $('shuffle').setAttribute('aria-label',mix?'Выключить перемешивание':'Перемешать');
   render();
 };
-$('search').oninput=render;
+$('search').oninput=()=>{render();catalog.searchChanged();};
 if(media){
   for(const [action,fn] of [
     ['previoustrack',()=>move(-1)],['nexttrack',()=>move(1)],
@@ -322,17 +356,17 @@ if(media){
   for(const event of ['play','pause','ended'])audio.addEventListener(event,playbackState);
 }
 $('local').onchange=()=>{
-  stopAudit();
+  localEpoch++;catalog.clear();
   scan?.abort();
   $('connect').disabled=false;
   connectedFolder='';
   connectedClient='';
   clearToken();
   setQueue([...$('local').files].map((file,i)=>({id:'local-'+i,name:file.name,file})));
-  status('Локальные файлы: '+queue.length);
+  librarySync();status('Локальные файлы: '+queue.length);
 };
 $('disconnect').onclick=()=>{
-  stopAudit();
+  catalog.clear();
   scan?.abort();
   $('connect').disabled=false;
   connectedFolder='';
@@ -368,7 +402,7 @@ $('connect').onclick=()=>{
         try{
           const sameFolder=id===connectedFolder&&cid===connectedClient;
           if(!sameFolder){
-            clearPlayer();
+            catalog.clear();clearPlayer();
             connectedFolder='';
             connectedClient='';
             queue=[];
@@ -382,7 +416,7 @@ $('connect').onclick=()=>{
             else setQueue(rows);
             connectedFolder=id;
             connectedClient=cid;
-            saveSession();
+            saveSession();librarySync();
             status(rows.length?'Google Drive: '+rows.length+' MP3.':'В этой папке нет MP3 (подпапки не сканируются).');
             $('connect').disabled=false;
           }
@@ -410,45 +444,24 @@ async function restoreTab(){
  status('Восстанавливаю подключение этой вкладки…');
  try{
   const rows=await listFiles(saved.folder,api,ctrl.signal);if(ctrl.signal.aborted)return;
-  connectedFolder=saved.folder;connectedClient=saved.cid;setQueue(rows);
+  connectedFolder=saved.folder;connectedClient=saved.cid;setQueue(rows);librarySync();
   status('Google Drive: '+rows.length+' MP3. Подключение восстановлено.');
  }catch(e){if(!ctrl.signal.aborted){clearToken();status(e.message);}}
  finally{if(scan===ctrl)$('connect').disabled=false;}
 }
-function stopAudit(){auditController?.abort();auditController=null;$('audit').textContent='Проверить альбомы и обложки';$('auditState').textContent='';}
-async function partial(file,start,end,signal,fromEnd=false){
- if(file.file){const blob=fromEnd?file.file.slice(-end):file.file.slice(start,end+1);return new Uint8Array(await blob.arrayBuffer());}
- const range=fromEnd?'bytes=-'+end:'bytes='+start+'-'+end;
- const r=await api('files/'+encodeURIComponent(file.id)+'?alt=media',signal,range);
- if(r.status!==206){try{await r.body?.cancel();}catch{}throw Error('Сервер не поддерживает чтение частями');}
- return new Uint8Array(await r.arrayBuffer());
+function mmss(t){if(!Number.isFinite(t)||t<0)return '0:00';return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');}
+function updateTransport(){
+ const playing=!!audio.getAttribute('src')&&!audio.paused,have=queue.length>0, valid=Number.isFinite(audio.duration)&&audio.duration>0;
+ for(const id of ['mainToggle','miniToggle']){const el=$(id);if(!el)continue;el.disabled=!have;el.dataset.playing=String(playing);el.setAttribute('aria-label',playing?'Пауза':'Воспроизвести');}
+ if($('miniNext'))$('miniNext').disabled=cursor<0||cursor>=order.length-1;
+ if($('seek')){$('seek').disabled=!valid;$('seek').max=valid?audio.duration:100;$('seek').value=valid?audio.currentTime:0;
+ const p=valid?Math.max(0,Math.min(100,audio.currentTime/audio.duration*100)):0;$('seek').style.setProperty('--progress',p+'%');$('seek').setAttribute('aria-valuetext',mmss(audio.currentTime)+' / '+mmss(audio.duration));}
+ if($('elapsed'))$('elapsed').textContent=mmss(audio.currentTime);if($('duration'))$('duration').textContent=mmss(audio.duration);
 }
-async function inspectTags(file,signal){
- let head=await partial(file,0,16383,signal), n=tagLength(head), data={};
- if(n>MAX_TAG)throw Error('Нестандартно большой тег');
- if(n>head.length){
-  const tail=await partial(file,head.length,n-1,signal);
-  if(tail.length!==n-head.length)throw Error('Усечённый тег');
-  const bytes=new Uint8Array(n);bytes.set(head);bytes.set(tail,head.length);head=bytes;
- }
- if(n)data=tag(head);
- if(!data.album)data.album=legacyAlbum(await partial(file,0,128,signal,true));
- return {album:!!data.album,cover:!!data.cover};
-}
-$('audit').onclick=async()=>{
- if(auditController){auditController.abort();return;}
- if(!queue.length){$('auditState').textContent='Сначала подключи папку или выбери локальные MP3.';return;}
- const files=[...queue],ctrl=new AbortController();auditController=ctrl;
- $('audit').textContent='Остановить проверку';
- let next=0,done=0,album=0,cover=0,both=0,errors=0;
- const paint=label=>{$('auditState').textContent=label+' '+done+' / '+files.length+'; с альбомом: '+album+'; с обложкой: '+cover+'; с обоими: '+both+'; не проверено из-за ошибок: '+errors+'.';};
- const worker=async()=>{while(next<files.length&&!ctrl.signal.aborted){
-  const f=files[next++];try{const m=await inspectTags(f,ctrl.signal);if(ctrl.signal.aborted)break;album+=+m.album;cover+=+m.cover;both+=+(m.album&&m.cover);}
-  catch{if(ctrl.signal.aborted)break;errors++;}done++;
-  if(auditController===ctrl&&(done%10===0||done===files.length))paint('Проверено:');
-  if(!f.file&&(!token||Date.now()>=expires)){ctrl.abort();break;}
- }};
- paint('Проверено:');await Promise.all([worker(),worker(),worker()]);
- if(auditController===ctrl){paint(ctrl.signal.aborted?'Остановлено:':'Готово:');auditController=null;$('audit').textContent='Проверить альбомы и обложки';}
-};
-restoreTab();
+function toggle(){if(!audio.getAttribute('src')||audio.error){if(queue.length)play(cursor<0?0:cursor);}else if(audio.paused)audio.play().catch(()=>status('Не удалось начать. Нажми «Воспроизвести» ещё раз.'));else audio.pause();}
+for(const id of ['mainToggle','miniToggle'])if($(id))$(id).onclick=toggle;
+if($('miniNext'))$('miniNext').onclick=()=>move(1);
+if($('seek'))$('seek').oninput=()=>{if(Number.isFinite(audio.duration))audio.currentTime=Math.max(0,Math.min(audio.duration,Number($('seek').value)));};
+for(const name of ['loadedmetadata','durationchange','emptied','timeupdate','seeked','play','playing','pause','ended'])audio.addEventListener(name,updateTransport);
+if($('mainToggle')&&$('seek'))$('mainToggle').closest('.transport')?.classList.add('enhanced');
+updateTransport();render();restoreTab();
