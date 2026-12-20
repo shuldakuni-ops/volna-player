@@ -1,7 +1,7 @@
-import {folderId,listFiles,tag,shuffled,activeLine,legacyAlbum,tagLength,MAX_TAG} from './core.mjs?v=album3';
+import {folderId,listFiles,tag,shuffled,activeLine,mergeLegacy,tagLength,MAX_TAG} from './core.mjs?v=artists1';
 import {coverCard,embeddedCard,sessionRecord} from './display.mjs?v=album3';
 
-import {createCatalog} from './catalog.mjs?v=album3';
+import {createCatalog} from './catalog.mjs?v=artist1';
 
 const $=id=>document.getElementById(id);
 const audio=$('audio'), retry=$('retry'), remember=$('remember');
@@ -233,7 +233,7 @@ function draw(data){
 async function readTag(blob){
  const n=tagLength(new Uint8Array(await blob.slice(0,10).arrayBuffer()));
  const data=n&&n<=MAX_TAG?tag(new Uint8Array(await blob.slice(0,n).arrayBuffer())):{plain:'',timed:[]};
- if(!data.album&&blob.size>=128)data.album=legacyAlbum(new Uint8Array(await blob.slice(-128).arrayBuffer()));
+ if((!data.album||!data.artist||!data.title)&&blob.size>=128)return mergeLegacy(data,new Uint8Array(await blob.slice(-128).arrayBuffer()));
  return data;
 }
 function showCard(title,artist,album,png,note){

@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-  <link rel="stylesheet" href="./style.css?v=studio3">
+  <link rel="stylesheet" href="./style.css?v=artist1">
 </head>
 <body>
   <a class="skip" href="#library">К медиатеке</a>
@@ -38,18 +38,23 @@
     <div class="layout">
       <section class="hero" aria-labelledby="headline">
         <svg class="flow" viewBox="0 0 1100 460" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="waveInk" x1="0%" y1="100%" x2="95%" y2="10%"><stop stop-color="#6e52ee" stop-opacity=".04"/><stop offset=".54" stop-color="#7e8dff" stop-opacity=".32"/><stop offset="1" stop-color="#bfffd7" stop-opacity=".86"/></linearGradient></defs><g stroke="url(#waveInk)" stroke-width="1.2" fill="none"><path d="M-70 288C180 360 283 268 365 153S563 42 738 72 994 203 1170 26"/><path d="M-70 297C180 365 283 275 365 161S563 52 738 85 994 211 1170 33"/><path d="M-70 306C180 370 283 282 365 169S563 62 738 98 994 219 1170 40"/><path d="M-70 315C180 375 283 289 365 177S563 72 738 111 994 227 1170 47"/><path d="M-70 324C180 380 283 296 365 185S563 82 738 124 994 235 1170 54"/><path d="M-70 333C180 385 283 303 365 193S563 92 738 137 994 243 1170 61"/><path d="M-70 342C180 390 283 310 365 201S563 102 738 150 994 251 1170 68"/><path d="M-70 351C180 395 283 317 365 209S563 112 738 163 994 259 1170 75"/><path d="M-70 360C180 400 283 324 365 217S563 122 738 176 994 267 1170 82"/><path d="M-70 369C180 405 283 331 365 225S563 132 738 189 994 275 1170 89"/><path d="M-70 378C180 410 283 338 365 233S563 142 738 202 994 283 1170 96"/><path d="M-70 387C180 415 283 345 365 241S563 152 738 215 994 291 1170 103"/><path d="M-70 396C180 420 283 352 365 249S563 162 738 228 994 299 1170 110"/><path d="M-70 405C180 425 283 359 365 257S563 172 738 241 994 307 1170 117"/><path d="M-70 414C180 430 283 366 365 265S563 182 738 254 994 315 1170 124"/><path d="M-70 423C180 435 283 373 365 273S563 192 738 267 994 323 1170 131"/><path d="M-70 432C180 440 283 380 365 281S563 202 738 280 994 331 1170 138"/><path d="M-70 441C180 445 283 387 365 289S563 212 738 293 994 339 1170 145"/></g></svg>
-        <div class="hero-copy"><p class="eyebrow"><span class="live-dot"></span> ЛИЧНЫЙ ПЛЕЕР</p><h1 id="headline">Твоя<br>медиатека<span>.</span></h1><p class="hero-note">Музыка с Google Диска.<br>Треки, альбомы и тексты в одном месте.</p></div>
+        <div class="hero-copy"><p class="eyebrow"><span class="live-dot"></span> ЛИЧНЫЙ ПЛЕЕР</p><h1 id="headline">Твоя<br>медиатека<span>.</span></h1><p class="hero-note">Музыка с Google Диска.<br>Треки, альбомы, исполнители и тексты.</p></div>
         <span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
       </section>
       <div id="status" class="status" role="status" aria-live="polite">Подключи Google Диск или выбери локальные MP3.</div>
       <section class="panel library" id="library" aria-label="Медиатека">
-        <div class="library-head"><div class="switcher" aria-label="Раздел медиатеки"><button id="tracksTab" type="button" aria-controls="trackView" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 6h13M7 12h13M7 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Треки</span></button><button id="albumsTab" type="button" aria-controls="albumView" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="5"/><path d="M12 12h.01"/></svg><span>Альбомы</span></button></div><small id="count" aria-live="polite"></small></div>
+        <div class="library-head"><div class="switcher" role="tablist" aria-label="Раздел медиатеки"><button id="tracksTab" type="button" role="tab" aria-controls="trackView" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 6h13M7 12h13M7 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Треки</span></button><button id="albumsTab" type="button" role="tab" aria-controls="albumView" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="5"/><path d="M12 12h.01"/></svg><span>Альбомы</span></button><button id="artistsTab" type="button" role="tab" aria-controls="artistView" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.3"/><path d="M5 20v-1.6a5.8 5.8 0 0 1 5.8-5.8h2.4a5.8 5.8 0 0 1 5.8 5.8V20"/></svg><span>Исполнители</span></button></div><small id="count" aria-live="polite"></small></div>
         <label class="search" for="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span class="sr">Поиск в очереди</span><input id="search" type="search" autocomplete="off" placeholder="Поиск по медиатеке"></label>
-        <div id="trackView"><div id="tracks" class="tracks" role="group" aria-label="Очередь треков"></div></div>
-        <div id="albumView" hidden>
+        <div id="trackView" role="tabpanel" aria-labelledby="tracksTab"><div id="tracks" class="tracks" role="group" aria-label="Очередь треков"></div></div>
+        <div id="albumView" role="tabpanel" aria-labelledby="albumsTab" hidden>
           <div class="album-state"><small id="albumProgress" role="status"></small><small id="albumCount" aria-live="polite"></small></div>
           <div id="albumGrid" class="album-grid" aria-label="Список альбомов"></div>
           <section id="albumDetail" hidden aria-label="Треки альбома"><button id="backAlbums" class="album-back" type="button"><span aria-hidden="true">←</span> Все альбомы</button><div id="albumBody"></div></section>
+        </div>
+        <div id="artistView" role="tabpanel" aria-labelledby="artistsTab" hidden>
+          <div class="album-state artist-state"><small id="artistProgress" role="status"></small><small id="artistCount" aria-live="polite"></small></div>
+          <div id="artistGrid" class="artist-grid" aria-label="Список исполнителей"></div>
+          <section id="artistDetail" hidden aria-label="Музыка исполнителя"><button id="backArtists" class="album-back artist-back" type="button"><span aria-hidden="true">←</span> Все исполнители</button><div id="artistBody"></div></section>
         </div>
         <details class="metaAudit"><summary>Проверка тегов</summary><p>Читает только теги MP3 выбранной папки, без изменения файлов.</p><button id="audit">Проверить альбомы и обложки</button><small id="auditState" role="status"></small></details>
       </section>
@@ -74,6 +79,6 @@
     <div class="mini-inner"><a href="#player" class="mini-record"><span class="mini-thumb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2M2 19c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2"/></svg><img id="miniArt" width="44" height="44" alt="" hidden></span><span><span class="micro" id="miniSub">ПЛЕЕР</span><strong id="miniTitle">Ничего не играет</strong></span></a><div class="mini-controls"><button id="miniToggle" type="button" aria-label="Воспроизвести" class="mini-toggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M8 5a1 1 0 0 0-1 1v12a1 1 0 0 0 1.53.85l9-6a1 1 0 0 0 0-1.7l-9-6A1 1 0 0 0 8 5Z"/></svg></button><button id="miniNext" type="button" aria-label="Следующий трек"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M6 5a1 1 0 0 0-1 1v12a1 1 0 0 0 1.53.85l9-6a1 1 0 0 0 0-1.7l-9-6A1 1 0 0 0 6 5Z"/><path d="M18 5v14"/></svg></button></div></div>
   </aside>
   <script src="https://accounts.google.com/gsi/client" async></script>
-  <script type="module" src="./app.mjs?v=studio3"></script>
+  <script type="module" src="./app.mjs?v=artist1"></script>
 </body>
 </html>

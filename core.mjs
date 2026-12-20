@@ -59,9 +59,34 @@ function picture(f,v22){
  else if(['GIF87a','GIF89a'].includes(String.fromCharCode(...bytes.subarray(0,6))))mime='image/gif';
  return mime?{kind,mime,bytes}:null;
 }
-export function legacyAlbum(b){
- if(b.length!==128||String.fromCharCode(...b.subarray(0,3))!=='TAG')return '';
- return decoder(0)(b.subarray(63,93)).replace(/\x00.*$/s,'').trim();
+export function legacyMetadata(b){
+ if(b.length!==128||String.fromCharCode(...b.subarray(0,3))!=='TAG')return {title:'',artist:'',album:'',genres:[]};
+ const text=(from,to)=>decoder(0)(b.subarray(from,to)).replace(/\x00.*$/s,'').trim();
+ const genre=genreCodes[b[127]];
+ return {title:text(3,33),artist:text(33,63),album:text(63,93),genres:genre?[genre]:[]};
+}
+export function legacyAlbum(b){return legacyMetadata(b).album;}
+export function mergeLegacy(data,b){
+ const old=legacyMetadata(b);
+ return {...data,title:data.title||old.title,artist:data.artist||old.artist,
+  album:data.album||old.album,genres:data.genres?.length?data.genres:old.genres};
+}
+const genreCodes = ('Blues|Classic Rock|Country|Dance|Disco|Funk|Grunge|Hip-Hop|Jazz|Metal|New Age|Oldies|Other|Pop|R&B|Rap|Reggae|Rock|Techno|Industrial|Alternative|Ska|Death Metal|Pranks|Soundtrack|Euro-Techno|Ambient|Trip-Hop|Vocal|Jazz+Funk|Fusion|Trance|Classical|Instrumental|Acid|House|Game|Sound Clip|Gospel|Noise|AlternRock|Bass|Soul|Punk|Space|Meditative|Instrumental Pop|Instrumental Rock|Ethnic|Gothic|Darkwave|Techno-Industrial|Electronic|Pop-Folk|Eurodance|Dream|Southern Rock|Comedy|Cult|Gangsta|Top 40|Christian Rap|Pop/Funk|Jungle|Native American|Cabaret|New Wave|Psychedelic|Rave|Showtunes|Trailer|Lo-Fi|Tribal|Acid Punk|Acid Jazz|Polka|Retro|Musical|Rock & Roll|Hard Rock').split('|');
+function parseGenres(raw){
+ const genres=new Map();
+ const push=x=>{x=x.trim();if(x&&!genres.has(x.toLowerCase()))genres.set(x.toLowerCase(),x);};
+ const code=x=>x==='RX'?'Remix':x==='CR'?'Cover':genreCodes[Number(x)]||'';
+ for(let genre of raw.split('\x00')){
+  genre=genre.trim();if(!genre)continue;
+  if(/^\d+$/.test(genre)){push(code(genre));continue;}
+  let match,codes=[];
+  while((match=/^\((\d+|RX|CR)\)/.exec(genre))){
+   codes.push(code(match[1]));genre=genre.slice(match[0].length).trim();
+  }
+  if(genre)push(genre.startsWith('((')?genre.slice(1):genre);
+  else for(const value of codes)push(value);
+ }
+ return [...genres.values()];
 }
 export function tag(b){
  const out={plain:'',timed:[]};
@@ -74,14 +99,14 @@ export function tag(b){
  let p=0;
  if(major===2&&(flags&64))return out;
  if(major>=3&&(flags&64)){if(body.length<4)return out;p=major===4?sync(body,0):4+uint(body,0);if(p<6||p>body.length)return out;}
- const v22=major===2, fh=v22?6:10, names={PIC:'APIC',TAL:'TALB',TT2:'TIT2',TP1:'TPE1',TP2:'TPE2',TPA:'TPOS',TRK:'TRCK',ULT:'USLT',SLT:'SYLT'};
+ const v22=major===2, fh=v22?6:10, names={PIC:'APIC',TAL:'TALB',TT2:'TIT2',TP1:'TPE1',TP2:'TPE2',TPA:'TPOS',TRK:'TRCK',TCO:'TCON',ULT:'USLT',SLT:'SYLT'};
  while(p+fh<=body.length){
   const key=String.fromCharCode(...body.subarray(p,p+(v22?3:4)));if(!/^[A-Z0-9]+$/.test(key))break;
   const id=v22?names[key]:key;
   const size=v22?(body[p+3]*65536+body[p+4]*256+body[p+5]):major===4?sync(body,p+4):uint(body,p+4), format=v22?0:body[p+9];p+=fh;
   if(size<0||p+size>body.length)break;
   let f=body.subarray(p,p+size);p+=size;
-  if(!['USLT','SYLT','APIC','TALB','TPE1','TIT2','TPE2','TPOS','TRCK'].includes(id))continue;
+  if(!['USLT','SYLT','APIC','TALB','TPE1','TIT2','TPE2','TPOS','TRCK','TCON'].includes(id))continue;
   if(major<4){if(format&0xc0)continue;if(format&32)f=f.subarray(1);}
   else{
    if(format&12)continue;
@@ -91,6 +116,10 @@ export function tag(b){
   }
   if(id==='APIC'){
    const pic=picture(f,v22);if(pic&&(!out.cover||({3:3,0:2,4:1}[pic.kind]>{3:3,0:2,4:1}[out.cover.kind])))out.cover=pic;
+   continue;
+  }
+  if(id==='TCON'){
+   if(!out.genres&&f.length>1&&f.length<=65536&&f[0]<4)out.genres=parseGenres(decoder(f[0])(f.subarray(1)));
    continue;
   }
   if(['TALB','TIT2','TPE1','TPE2','TPOS','TRCK'].includes(id)){

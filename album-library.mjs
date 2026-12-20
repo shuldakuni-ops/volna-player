@@ -1,4 +1,4 @@
-import { tag, tagLength, legacyAlbum, MAX_TAG } from './core.mjs?v=album3';
+import { tag, tagLength, mergeLegacy, MAX_TAG } from './core.mjs?v=artists1';
 
 const collator = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' });
 const tidy = s => typeof s === 'string' ? s.trim().replace(/\s+/g, ' ') : '';
@@ -95,11 +95,11 @@ export async function readEntry(file, api, signal, wantCover = false) {
     all.set(head); all.set(rest, head.length); head = all;
   }
   let decoded = length ? tag(head) : {};
-  if (!decoded.album) decoded.album = legacyAlbum(await part(file, api, signal, 0, 128, true));
+  if (!decoded.album || !decoded.artist || !decoded.title) decoded = mergeLegacy(decoded, await part(file, api, signal, 0, 128, true));
   const result = {
     album: tidy(decoded.album), artist: tidy(decoded.artist), albumArtist: tidy(decoded.albumArtist),
     title: tidy(decoded.title), disc: number(decoded.disc, 0), track: number(decoded.track, 0),
-    hasCover: Boolean(decoded.cover)
+    hasCover: Boolean(decoded.cover), genres: decoded.genres || []
   };
   if (wantCover && decoded.cover) result.cover = decoded.cover;
   return result;
