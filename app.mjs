@@ -476,7 +476,51 @@ if(media){
   };
   for(const event of ['play','pause','ended'])onAudio(event,playbackState);
 }
+// Keep Google authorization and the selected folder independent. A fresh
+// standalone install does not share this page's local/session storage with Safari.
+const installed=()=>navigator.standalone===true||window.matchMedia?.('(display-mode: standalone)').matches===true;
+const connectLabel=v=>{$('connect').textContent=v;};
+const feedback=(msg,help=false)=>{
+  $('authMessage').textContent=msg;$('authFeedback').hidden=!msg;$('safariHelp').hidden=!help;
+  $('copyResult').textContent='';$('safariURL').hidden=true;if(msg)status(msg);
+};
+const publicPlayerURL=()=>new URL('./',location.href).href; // origin + directory; never credentials, folder, query or fragment
+$('copySafari').onclick=async()=>{
+ const link=publicPlayerURL();try{await navigator.clipboard.writeText(link);$('copyResult').textContent='Ссылка скопирована. Вставь её в Safari.';}
+ catch{const box=$('safariURL');box.value=link;box.hidden=false;box.focus();box.select();$('copyResult').textContent='Скопируй выделенную ссылку и вставь в Safari.';}
+};
+let waiting=null,temporaryGrant=null,grantTimer=0,sdkCheck=0,tryReloadSDK=false;
+function stopWait(){if(waiting)clearTimeout(waiting.timer);waiting=null;}
+function forgetGrant(){clearTimeout(grantTimer);temporaryGrant=null;}
+function resetAuthUI(){stopWait();forgetGrant();clearInterval(sdkCheck);sdkCheck=0;feedback('');connectLabel('Подключить Диск');}
+function waitHelp(){
+ if(!waiting||waiting.s.aborted||Date.now()-waiting.started<5500)return;
+ $('connect').disabled=false;connectLabel('Повторить вход');feedback('Если окно Google уже открыто, заверши вход там. Если окна нет, нажми «Повторить вход».',true);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)waitHelp();});
+function sdkMissing(){
+ if(sdkCheck)return;feedback('Загружаем официальный модуль входа Google. После загрузки нажми кнопку ещё раз.',installed());
+ // Retry a failed SDK load via the same first-party URL, never by opening
+ // a popup later from a timer (that would lose the user's click).
+ if(tryReloadSDK){const script=document.createElement('script');script.id='googleIdentity';script.async=true;script.referrerPolicy='strict-origin-when-cross-origin';
+  script.src='https://accounts.google.com/gsi/client';const prev=$('googleIdentity');if(prev)prev.replaceWith(script);else document.head.append(script);}
+ const start=Date.now();sdkCheck=setInterval(()=>{
+  const ready=!!window.google?.accounts?.oauth2?.initTokenClient;
+  if(!ready&&Date.now()-start<5500)return;
+  clearInterval(sdkCheck);sdkCheck=0;tryReloadSDK=!ready;$('connect').disabled=false;connectLabel(ready?'Подключить Диск':'Повторить загрузку Google');
+  feedback(ready?'Google готов. Нажми «Подключить Диск», чтобы открыть окно входа.':'Модуль входа Google не загрузился. Повтори загрузку или открой плеер в Safari.',!ready);
+ },250);
+}
+function authError(e){
+ const reason=e?.type||e?.error;
+ if(reason==='popup_failed_to_open')return 'Окно входа Google не открылось. Нажми «Повторить вход» или открой плеер в Safari.';
+ if(reason==='popup_closed')return 'Окно Google закрылось до завершения входа. Нажми «Повторить вход», если хочешь подключить Диск.';
+ if(reason==='access_denied')return 'Доступ к Диску не предоставлен. Музыка и настройки не изменены.';
+ return 'Google не завершил вход. Повтори попытку или открой плеер в Safari.';
+}
+$('connection').addEventListener('toggle',()=>{if($('connection').open&&installed()&&!$('authMessage').textContent&&!token)feedback('Это отдельная версия с экрана «Домой». Здесь может понадобиться снова войти в Google и указать папку.');});
 $('local').onchange=()=>{
+  resetAuthUI();
   localEpoch++;catalog.clear();
   scan?.abort();
   $('connect').disabled=false;
@@ -487,6 +531,7 @@ $('local').onchange=()=>{
   librarySync();status('Локальные файлы: '+queue.length);
 };
 $('disconnect').onclick=()=>{
+  resetAuthUI();
   catalog.clear();
   scan?.abort();
   $('connect').disabled=false;
@@ -497,54 +542,50 @@ $('disconnect').onclick=()=>{
   status('Сессия плеера закрыта; разрешение Google можно отдельно отозвать в настройках аккаунта.');
 };
 $('connect').onclick=()=>{
-  let id;
-  try{id=folderId($('folder').value);}catch(e){status(e.message);return;}
-  const cid=$('cid').value.trim();
-  if(!/^[\w-]+\.apps\.googleusercontent\.com$/.test(cid)){status('Вставь OAuth Client ID из консоли (не Client Secret).');return;}
-  if(!window.google?.accounts?.oauth2){status('Библиотека Google не загрузилась; проверь интернет или попробуй локальные MP3.');return;}
-  saveSettings();
-  scan?.abort();
-  scan=new AbortController();
-  const s=scan.signal;
+  const raw=$('folder').value.trim(),cid=$('cid').value.trim();let id='';
+  if(raw)try{id=folderId(raw);}catch{feedback('Нужна ссылка на папку Google Диска или её ID, не ссылка на отдельный трек.');$('folder').focus();return;}
+  if(!/^[\w-]+\.apps\.googleusercontent\.com$/.test(cid)){feedback('Укажи идентификатор приложения OAuth (Client ID), не секретный ключ.');$('cid').focus();return;}
+  const grant=temporaryGrant?.cid===cid&&temporaryGrant.until>Date.now()?temporaryGrant:null;
+  if(grant&&!id){feedback('Вход в Google подтверждён. Теперь вставь ссылку на папку с музыкой и нажми «Открыть папку».');$('folder').focus();return;}
+  if(!grant&&!window.google?.accounts?.oauth2?.initTokenClient){sdkMissing();return;}
+  clearInterval(sdkCheck);sdkCheck=0;saveSettings();stopWait();scan?.abort();
+  const ctrl=new AbortController();scan=ctrl;const s=ctrl.signal;let settled=false;
   $('connect').disabled=true;
-  status('Ожидаю разрешение Google…');
-  const err=e=>{
-    if(!s.aborted){
-      status(e?.error_description||e?.error||e?.type||e?.message||'Вход не завершён.');
-      $('connect').disabled=false;
-    }
+  const fail=(e,apiFailure=false)=>{
+   if(s.aborted)return;stopWait();$('connect').disabled=false;connectLabel(apiFailure?'Подключить Диск':'Повторить вход');
+   feedback(apiFailure?(e?.message||'Не удалось прочитать папку.'):authError(e),!apiFailure);
   };
+  const authorized=async r=>{
+    if(s.aborted||settled)return;settled=true;stopWait();
+    if(!r?.access_token||r.error){fail(r);return;}
+    const duration=Number(r.expires_in);if(!Number.isFinite(duration)||duration<=10){fail({});return;}
+    if(!id){
+     forgetGrant();const ttl=Math.min(duration-10,300)*1000;
+     temporaryGrant={cid,access:r.access_token,until:Date.now()+ttl,expiresAt:Date.now()+duration*1000};
+     grantTimer=setTimeout(()=>{if(temporaryGrant){forgetGrant();connectLabel('Подключить Диск');feedback('Время выбора папки истекло. Вставь ссылку на папку и подключи Диск снова.');}},ttl);
+     $('connect').disabled=false;connectLabel('Открыть папку');feedback('Вход в Google подтверждён. Вставь ссылку на папку с музыкой и нажми «Открыть папку».');
+     return;
+    }
+    try{
+     feedback('Доступ Google получен. Открываем папку…');const sameFolder=id===connectedFolder&&cid===connectedClient;
+     if(!sameFolder){catalog.clear();clearPlayer();connectedFolder='';connectedClient='';queue=[];order=[];render();}
+     setToken(r.access_token,duration);
+     const bundle=await folderBundle(id,s),rows=bundle.rows;if(s.aborted)return;
+     if(sameFolder)refreshQueue(rows);else setQueue(rows);
+     connectedFolder=id;connectedClient=cid;saveSession();librarySync(bundle);$('connect').disabled=false;connectLabel('Подключить Диск');
+     feedback(rows.length?'Google Drive: '+rows.length+' MP3.':'В этой папке нет MP3 (подпапки не сканируются).');
+    }catch(e){fail(e,true);}
+  };
+  if(grant){forgetGrant();authorized({access_token:grant.access,expires_in:Math.floor((grant.expiresAt-Date.now())/1000)});return;}
+  forgetGrant();connectLabel('Ожидаем Google…');feedback('Открываем окно входа Google…',installed());
+  waiting={s,started:Date.now(),timer:setTimeout(waitHelp,6000)};
   try{
-    google.accounts.oauth2.initTokenClient({
-      client_id:cid,scope,error_callback:err,
-      callback:async r=>{
-        if(s.aborted)return;
-        if(!r.access_token){err(r);return;}
-        try{
-          const sameFolder=id===connectedFolder&&cid===connectedClient;
-          if(!sameFolder){
-            catalog.clear();clearPlayer();
-            connectedFolder='';
-            connectedClient='';
-            queue=[];
-            order=[];
-            render();
-          }
-          setToken(r.access_token,r.expires_in);
-          const bundle=await folderBundle(id,s),rows=bundle.rows;
-          if(!s.aborted){
-            if(sameFolder)refreshQueue(rows);
-            else setQueue(rows);
-            connectedFolder=id;
-            connectedClient=cid;
-            saveSession();librarySync(bundle);
-            status(rows.length?'Google Drive: '+rows.length+' MP3.':'В этой папке нет MP3 (подпапки не сканируются).');
-            $('connect').disabled=false;
-          }
-        }catch(e){err(e);}
-      }
-    }).requestAccessToken({prompt:''});
-  }catch(e){err(e);}
+   // No promise, fetch, setTimeout or await before requesting the popup:
+   // requestAccessToken must run in this trusted click's activation stack.
+   google.accounts.oauth2.initTokenClient({client_id:cid,scope,
+     error_callback:e=>{if(settled||s.aborted)return;settled=true;fail(e);},callback:authorized
+   }).requestAccessToken({prompt:''});
+  }catch(e){if(!settled){settled=true;fail(e);}}
 };
 onAudio('error',()=>{
   if(audio.error&&audio.getAttribute('src')){

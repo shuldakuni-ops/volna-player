@@ -113,3 +113,9 @@ a.artist-info-source,#artNote a{display:inline-block;max-width:100%;padding:4px 
 @media(hover:hover){:is(a.artist-info-source,#artNote a,button.credit-link,.tracks button.credit-link):hover{color:#e5fff0;background:#2c4239}:is(.brand,#miniTitle):hover{color:#bcf9d7}}
 
 @media(max-width:400px){.artist-header{grid-template-columns:clamp(62px,22vw,88px) minmax(0,1fr)}.artist-header .album-header-text{min-width:0}.artist-header button.primary{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.2}}
+
+/* Keep setup errors, the retry control and the Safari fallback inside the sheet,
+   rather than behind it. The sheet stays scrollable on a small Home Screen. */
+.connection .fields{max-height:calc(100vh - 85px);max-height:calc(100dvh - 85px);overflow-y:auto;overscroll-behavior:contain}
+.auth-feedback{padding:10px 12px;border:1px solid #3b5850;border-radius:12px;background:#1a2a27;display:grid;gap:8px;line-height:1.45;color:#d9f6e8;font-size:14px;overflow-wrap:anywhere}
+.auth-feedback #safariHelp{display:grid;justify-items:start;gap:6px}.auth-feedback small{color:#c1d5ce}.auth-feedback input{min-width:0}.auth-feedback button{color:#d9fae7;background:#243c32;border-color:#48715e}
