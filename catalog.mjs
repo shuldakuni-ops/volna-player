@@ -1,8 +1,8 @@
 import {checkPicture} from './private-index.mjs?v=side1';
 import {albumKey} from './cover-lookup.mjs?v=profile2';
 import {groupAlbums,readEntry} from './album-library.mjs?v=artists1';
-import {groupArtists} from './artist-library.mjs?v=ru2';
-import {createArtistInfo,artistKeyOf} from './artist-info.mjs?v=ru2';
+import {groupArtists} from './artist-library.mjs?v=credit1';
+import {createArtistInfo,artistKeyOf} from './artist-info.mjs?v=credit1';
 
 const $=id=>document.getElementById(id);
 const norm=s=>String(s??'').normalize('NFKC').toLocaleLowerCase().trim();

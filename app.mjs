@@ -4,7 +4,7 @@ import {albumKey,publishedCover} from './cover-lookup.mjs?v=profile2';
 import {folderId,listFiles,tag,shuffled,activeLine,mergeLegacy,tagLength,MAX_TAG} from './core.mjs?v=side1';
 import {coverCard,embeddedCard,sessionRecord} from './display.mjs?v=album3';
 
-import {createCatalog} from './catalog.mjs?v=ru2';
+import {createCatalog} from './catalog.mjs?v=credit1';
 
 const $=id=>document.getElementById(id);
 let audio=$('audio'),spare=document.createElement('audio');

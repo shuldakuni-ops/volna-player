@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {artistKeyOf,readResult,resolveArtist,createArtistInfo} from './artist-info.mjs';
+import {artistKeyOf,readResult,resolveArtist,createArtistInfo,artistCredit} from './artist-info.mjs';
 import {exactGroup,albumKey} from './cover-lookup.mjs';
 const wiki=(pages,redirects=[])=>({query:{pages,redirects}});
 const page=(title,extract,extra={})=>({ns:0,title,extract,...extra});
@@ -47,3 +47,25 @@ const foreign=new Map([['foreign fixture',{text:'This is a fictional artist with
 assert.notEqual(createArtistInfo('Foreign Fixture',foreign).children[1].textContent,foreign.get('foreign fixture').text);
 assert.deepEqual(await resolveArtist('private@example.com'),{missing:true});
 console.log('PASS: Russian editorial and sidecar guard, alternate Russian interwiki, Russian-only English fallback and name privacy.');
+
+// Synthetic credits only: real private sidecars / library metadata never go in this repo.
+const bio=n=>({text:'Проверенная справка об отдельном участнике для этого теста: '+n,links:[['Источник','https://musicbrainz.org/']]});
+const leadBio=bio('Первый'),guestBio=bio('Второй'),shortBio=bio('Третий'),other=bio('Четвёртый');
+const dictionary=new Map([['stage, second',leadBio],['stage',shortBio],['guest',guestBio],['alias',guestBio],['next',other]]);
+const exact=artistCredit('Stage, Second',dictionary);
+assert.equal(exact.kind,'single');assert.equal(exact.profile,leadBio);
+const full=artistCredit('Stage, Second, Guest',dictionary);assert.equal(full.kind,'group');assert.deepEqual(full.people.map(x=>x.profile),[leadBio,guestBio]);assert.deepEqual(full.missing,[]);
+assert.deepEqual(artistCredit('Stage,Second feat. Guest',dictionary).people.map(x=>x.profile),[leadBio,guestBio]);
+assert.deepEqual(artistCredit('Stage, Second ( feat Guest)',dictionary).people.map(x=>x.profile),[leadBio,guestBio]);
+const missing=artistCredit('Stage, Second feat. Unverified',dictionary);assert.deepEqual(missing.people.map(x=>x.profile),[leadBio]);assert.deepEqual(missing.missing,['Unverified']);
+const part=artistCredit('Stage, Second, Guest, Unverified',dictionary);assert.deepEqual(part.people.map(x=>x.profile),[leadBio,guestBio]);assert.deepEqual(part.missing,['Unverified']);
+assert.equal(artistCredit('Stage, Some Word',dictionary).kind,'unresolved'); // punctuation could belong to one stage name
+assert.equal(artistCredit('Backstage feat. Guest',dictionary).people.length,1); // no substring match
+const crossing=new Map([['x, y',leadBio],['y, z',guestBio],['z',shortBio],['x',other]]);
+assert.equal(artistCredit('X, Y, Z',crossing).kind,'unresolved');
+assert.equal(artistCredit('Guest feat. Alias',dictionary).people.length,1);
+let outbound=0;globalThis.fetch=async()=>{outbound++;throw Error('not allowed');};
+const partialCard=createArtistInfo('Stage, Second feat. Unverified',dictionary);
+assert.equal(partialCard.children[2].children.length,2);assert.match(partialCard.children[2].children[1].textContent,/Без подтверждённой справки: Unverified/);
+const ambiguous=createArtistInfo('X, Y, Z',crossing);assert.match(ambiguous.children[1].textContent,/без изменений/);assert.equal(outbound,0);
+console.log('PASS: whole-name first; longest verified complete aliases; parenthesized features; partial, ambiguous and duplicate credits; no public lookup for composite credits.');

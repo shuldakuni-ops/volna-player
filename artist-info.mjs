@@ -89,6 +89,52 @@ export function resolveArtist(name){
   cache.set(key,{value,until:Date.now()+(result?86400000:failed?30000:600000)});return value;
  })().finally(()=>pending.delete(key));pending.set(key,work);return work;
 }
+function usable(n,bios){
+ const f=fixed(n);if(f)return f;
+ const k=fold(n),entry=bios?.get(k)||bios?.get(artistKeyOf(n))||bios?.get(k.replace(/\s*,\s*/gu,', '));
+ return ruProse(entry?.text)?entry:null;
+}
+function scanSegment(input,bios){
+ const direct=usable(input,bios);if(direct)return {people:[{name:input,profile:direct}],missing:[],marked:false};
+ // Consider only complete spans between explicit boundaries. A matched
+ // comma-bearing alias is indivisible: its shorter substrings are discarded.
+ const delim=/\s*,\s*|\s+(?:&|[x×])\s+/giu,bounds=[];let end=0;
+ for(const d of input.matchAll(delim)){bounds.push([end,d.index]);end=d.index+d[0].length;}
+ bounds.push([end,input.length]);
+ const unknown=(ambiguous=false)=>({people:[],missing:[input],marked:bounds.length>1,ambiguous});
+ if(bounds.length===1)return unknown();
+ if(bounds.length>16||bounds.some(([lo,hi])=>lo>=hi))return unknown(true);
+ const spans=[];
+ for(let i=0;i<bounds.length;i++)for(let j=bounds.length-1;j>=i;j--){
+  const n=clean(input.slice(bounds[i][0],bounds[j][1])),profile=usable(n,bios);
+  if(profile)spans.push({i,j,name:n,profile});
+ }
+ const maximal=spans.filter(x=>!spans.some(y=>y!==x&&y.i<=x.i&&y.j>=x.j)).sort((a,b)=>a.i-b.i);
+ // Crossing aliases admit two plausible readings: don't choose one.
+ if(maximal.some((v,i)=>i&&v.i<=maximal[i-1].j))return unknown(true);
+ if(maximal.length<2)return unknown(true);
+ const missing=[];let first=0;
+ for(const x of maximal){if(first<x.i)missing.push(clean(input.slice(bounds[first][0],bounds[x.i-1][1])));first=x.j+1;}
+ if(first<bounds.length)missing.push(clean(input.slice(bounds[first][0],bounds.at(-1)[1])));
+ return {people:maximal.map(({name,profile})=>({name,profile})),missing,marked:true};
+}
+export function artistCredit(value,bios=null){
+ const input=clean(value),direct=usable(input,bios);
+ if(direct)return {kind:'single',profile:direct};
+ if(!input||input.length>320)return {kind:'unresolved',people:[],missing:[input]};
+ // Only an explicit artist marker in a trailing pair of parentheses is syntax;
+ // arbitrary album annotations/handles are never stripped to manufacture a match.
+ const tag=input.match(/^(.+?)\s*\(\s*(?:feat\.?|ft\.?|featuring|при участии)\s+([^()]+?)\s*\)$/iu);
+ const split=x=>x.split(/\s+(?:feat\.?|ft\.?|featuring|при участии|\/)\s+|\s*;\s*/iu).map(clean);
+ const pieces=tag?[...split(tag[1]),...split(tag[2])]:split(input);
+ if(pieces.length>12||pieces.some(x=>!x))return {kind:'unresolved',people:[],missing:[input]};
+ const segments=pieces.map(p=>scanSegment(p,bios));
+ if(pieces.length===1&&!segments[0].marked)return {kind:'lookup'};
+ const people=[],seen=new Set();for(const p of segments.flatMap(x=>x.people)){if(!seen.has(p.profile)){seen.add(p.profile);people.push(p);}}
+ const missing=segments.flatMap(x=>x.missing);
+ if(!people.length)return {kind:'unresolved',people,missing};
+ return {kind:'group',people,missing,uncertain:segments.some(s=>s.ambiguous)||(!tag&&pieces.length===1&&missing.length>0)};
+}
 const el=(tag,cls,label)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(label)n.textContent=label;return n;};
 export function createArtistInfo(name,privateBios=null){
  const card=el('section','artist-info'),title=el('h3','','Об исполнителе'),lead=el('p','artist-info-lead'),body=el('div','artist-info-results');
@@ -97,19 +143,20 @@ export function createArtistInfo(name,privateBios=null){
   if(r.text){lead.textContent=r.text;for(const [label,href] of r.links){const a=el('a','artist-info-source',label+' ↗');a.href=href;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';body.append(a);}return;}
   lead.textContent=r.offline?'Справочник сейчас не ответил. Музыка и альбомы доступны ниже.':'Биографию под этим именем однозначно определить не удалось. Музыка и альбомы доступны ниже.';
  };
- const known=n=>{const f=fixed(n);if(f)return f;
-  const entry=privateBios?.get(fold(n))||privateBios?.get(artistKeyOf(n));return ruProse(entry?.text)?entry:null;};
- const instant=known(name);
- if(instant)show(instant);
- else{
-  // Never invent a group biography from several credits. Only split an exact
-  // multi-value tag, or comma-separated credits when every part is known.
-  const explicit=/\s+(?:feat\.?|ft\.?|featuring|\/)\s+|\s*;\s*/iu.test(name);
-  const parts=name.split(explicit?/\s+(?:feat\.?|ft\.?|featuring|\/)\s+|\s*;\s*/iu:/\s*,\s*/u).map(clean).filter(Boolean);
-  if(parts.length>1&&parts.length<=8&&parts.every(n=>known(n))){
-   lead.textContent='Совместная запись. Об участниках:';for(const n of parts){const r=known(n),section=el('section','artist-member');
-    section.append(el('h4','',n),el('p','artist-info-lead',r.text));for(const [label,href] of r.links){const a=el('a','artist-info-source',label+' ↗');a.href=href;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';section.append(a);}body.append(section);}
-  }else{lead.textContent='Загружаем биографию…';resolveArtist(name).then(show);}
- }
+ const parsed=artistCredit(name,privateBios);
+ if(parsed.kind==='single')show(parsed.profile);
+ else if(parsed.kind==='group'){
+  lead.textContent=parsed.missing.length?'В подписи распознаны не все имена. Ниже отдельные справки только о подтверждённых участниках.':'Совместная запись. Об участниках:';
+  for(const person of parsed.people){
+   const section=el('section','artist-member');
+   section.append(el('h4','',person.name),el('p','artist-info-lead',person.profile.text));
+   for(const [label,href] of person.profile.links){const a=el('a','artist-info-source',label+' ↗');a.href=href;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';section.append(a);}
+   body.append(section);
+  }
+  if(parsed.missing.length)body.append(el('p','artist-info-lead','Без подтверждённой справки: '+parsed.missing.join('; ')+'.'));
+ }else if(parsed.kind==='unresolved'){
+  lead.textContent='Не удалось однозначно определить участников по этой подписи. Оставили её без изменений.';
+ }else{lead.textContent='Загружаем биографию…';resolveArtist(name).then(show);}
+
  return card;
 }
