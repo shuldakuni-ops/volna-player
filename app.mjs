@@ -6,7 +6,63 @@ import {coverCard,embeddedCard,sessionRecord} from './display.mjs?v=album3';
 import {createCatalog} from './catalog.mjs?v=profile2';
 
 const $=id=>document.getElementById(id);
-const audio=$('audio'), retry=$('retry'), remember=$('remember');
+let audio=$('audio'),spare=document.createElement('audio');
+const retry=$('retry'),remember=$('remember');
+spare.preload='metadata';spare.controls=true;
+const decks=[audio,spare];
+function onAudio(event,handler){for(const deck of decks)deck.addEventListener(event,e=>{if(deck===audio)handler(e);});}
+let blend=null,skippedGeneration=-1,fadeSeconds=5;const fadeSetting='volna.crossfade.v1';
+try{const v=localStorage.getItem(fadeSetting);if(v!==null&&/^([0-9]|10)$/.test(v))fadeSeconds=Number(v);}catch{}
+const fadeRange=$('fadeRange'),fadeValue=$('fadeValue');
+function showFade(){fadeRange.value=fadeSeconds;fadeValue.textContent=fadeSeconds?fadeSeconds+' с':'Выкл.';}
+function cleanupDeck(deck,src){deck.onloadedmetadata=null;deck.onerror=null;deck.pause();deck.removeAttribute('src');deck.load();if(src)URL.revokeObjectURL(src);try{deck.volume=1;}catch{}}
+function stopBlend(block=false){
+ const b=blend;if(!b)return;blend=null;clearInterval(b.clock);cleanupDeck(b.deck,b.url);
+ try{audio.volume=b.level;}catch{}if(block)skippedGeneration=generation;
+}
+function mixTick(){
+ const b=blend;if(!b||!b.started)return;
+ if(document.hidden||b.g!==generation||audio.error||b.deck.error||(b.deck.paused&&!b.deck.ended)){stopBlend(true);return;}
+ const t=Math.max(0,Math.min(1,(audio.currentTime-b.start)/b.length));
+ try{audio.volume=b.level*Math.cos(t*Math.PI/2);b.deck.volume=b.level*Math.sin(t*Math.PI/2);}catch{stopBlend(true);}
+}
+function tryIncoming(b){
+ if(blend!==b||b.starting||!Number.isFinite(b.deck.duration)||b.deck.duration<=0)return;
+ const left=audio.duration-audio.currentTime;
+ if(left>Math.min(fadeSeconds,audio.duration/2,b.deck.duration/2))return;
+ if(audio.paused||audio.seeking||audio.ended||document.hidden||left<.12){stopBlend();return;}
+ b.starting=true;b.deck.play().then(()=>{
+  if(blend!==b)return;
+  if(audio.paused||audio.seeking||audio.ended||document.hidden){stopBlend(true);return;}
+  b.start=audio.currentTime;b.length=Math.max(0.05,audio.duration-b.start);b.started=true;b.clock=setInterval(mixTick,45);mixTick();
+ }).catch(()=>{if(blend===b)stopBlend(true);});
+}
+function startBlend(){
+ if(blend){tryIncoming(blend);return;}
+ if(!fadeSeconds||skippedGeneration===generation||document.hidden||audio.paused||audio.seeking||audio.ended||audio.error||!url||!Number.isFinite(audio.duration))return;
+ const left=audio.duration-audio.currentTime,window=Math.min(fadeSeconds,audio.duration/2);
+ if(left>window||left<0.24)return;
+ const f=queue[order[cursor+1]??futureRun()[0]];
+ const blob=f?.file||(pendingNext?.file===f&&pendingNext.blob);
+ if(!f||!blob||f===queue[order[cursor]])return;
+ // Some mobile browsers ignore programmatic volume. Never play two full-volume tracks there.
+ const level=audio.volume;try{spare.volume=0;if(spare.volume!==0){skippedGeneration=generation;return;}}catch{skippedGeneration=generation;return;}
+ const b={deck:spare,blob,file:f,url:URL.createObjectURL(blob),g:generation,level,started:false,clock:null};
+ blend=b;spare.playbackRate=audio.playbackRate;spare.muted=audio.muted;
+ spare.onloadedmetadata=()=>tryIncoming(b);spare.onerror=()=>{if(blend===b)stopBlend(true);};
+ spare.src=b.url;spare.load();
+}
+function finishBlend(){
+ const b=blend;
+ if(!b||!b.started||b.deck.paused||b.deck.ended||b.deck.error||queue[order[cursor+1]??futureRun()[0]]!==b.file){stopBlend();return null;}
+ blend=null;clearInterval(b.clock);b.deck.onloadedmetadata=null;b.deck.onerror=null;try{b.deck.volume=b.level;}catch{}
+ return b;
+}
+fadeRange.oninput=()=>{stopBlend();fadeSeconds=Number(fadeRange.value);try{localStorage.setItem(fadeSetting,String(fadeSeconds));}catch{}skippedGeneration=-1;showFade();};
+showFade();
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopBlend();});
+onAudio('timeupdate',startBlend);onAudio('seeking',()=>stopBlend());onAudio('pause',()=>{if(!audio.ended)stopBlend();});
+
 const scope='https://www.googleapis.com/auth/drive.readonly';
 const media=navigator.mediaSession;
 const storageKey='volna.settings';
@@ -153,7 +209,7 @@ function takeNext(file){
 }
 
 function release(){
-  audio.pause();
+  stopBlend();audio.pause();
   audio.removeAttribute('src');
   audio.load();
   if(url)URL.revokeObjectURL(url);
@@ -188,7 +244,7 @@ function setQueue(items){
   order=shuffled(queue.length,mix);
   render();updateTransport();
 }
-function refreshQueue(items){continuation=null;
+function refreshQueue(items){stopBlend();continuation=null;
   // Сохраняем идентичность файлов, очередь и позицию при обновлении той же папки.
   const current=queue[order[cursor]];
   const byId=new Map(items.map(item=>[item.id,item]));
@@ -285,14 +341,19 @@ async function applyCard(file,data,g){
   }catch{/* A cover outage never interrupts the playing track. */}
  }
 }
-async function play(i){
+async function play(i,adopt=null){
   if(i<0||i>=order.length)return;
   continuation=null;retryVisible(false);
   abort?.abort();
   const controller=new AbortController();
   abort=controller;
   const g=++generation;
-  release();
+  const previous=audio;release();
+  if(adopt){
+   previous.removeAttribute('id');previous.replaceWith(adopt.deck);adopt.deck.id='audio';audio=adopt.deck;spare=previous;
+   // Return the previous master level for a later ordinary transition.
+   try{spare.volume=adopt.level;}catch{}
+  }
   cursor=i;clearCredits();
   const f=queue[order[i]];
   const prefetched=takeNext(f);
@@ -306,20 +367,20 @@ async function play(i){
   active=-1;
   updateCurrent();
   if(media){
-    media.playbackState='none';
+    media.playbackState=adopt?'playing':'none';
     if('MediaMetadata'in window)try{media.metadata=new MediaMetadata({title:f.name.replace(/\.mp3$/i,'')});}catch{}
   }
   try{
     // Когда файл готов заранее или локальный, play() вызывается в обработчике жеста.
-    const blob=f.file||prefetched?.blob||await (prefetched?.promise||loadTrack(f,controller.signal));
+    const blob=adopt?.blob||f.file||prefetched?.blob||await (prefetched?.promise||loadTrack(f,controller.signal));
     if(g!==generation)return;
-    url=URL.createObjectURL(blob);
-    audio.src=url;
+    url=adopt?.url||URL.createObjectURL(blob);
+    if(!adopt){audio.src=url;
     audio.play().catch(()=>{
       if(g===generation&&!controller.signal.aborted&&!audio.error){
         status('Если трек не стартовал сам, нажми ▶ в плеере.');
       }
-    });
+    });}else updateTransport();
     status('Воспроизведение: '+f.name);
     prepareNext();
     try{
@@ -336,7 +397,7 @@ async function play(i){
     }
   }
 }
-function move(d){
+function move(d,adopt=null){
   if(!order.length)return;
   if(d===1&&cursor>=0&&cursor===order.length-1){
    const tail=futureRun();if(!tail.length)return;
@@ -345,10 +406,10 @@ function move(d){
    albumOnly=false;continuation=null;
   }
   const n=cursor<0?0:cursor+d;
-  if(n>=0&&n<order.length)play(n);
+  if(n>=0&&n<order.length)play(n,adopt);
 }
-audio.addEventListener('ended',()=>{
-  if(audio.ended&&!audio.error&&url&&audio.currentSrc===url)move(1);
+onAudio('ended',()=>{
+  if(audio.ended&&!audio.error&&url&&audio.currentSrc===url)move(1,finishBlend());
 });
 function syncLyrics(){
   if(!timed.length)return;
@@ -363,10 +424,10 @@ function syncLyrics(){
     l.scrollTop=Math.max(0,row.offsetTop-l.clientHeight/3);
   }
 }
-for(const event of ['timeupdate','seeked'])audio.addEventListener(event,syncLyrics);
+for(const event of ['timeupdate','seeked'])onAudio(event,syncLyrics);
 $('prev').onclick=()=>move(-1);
 $('next').onclick=()=>move(1);
-$('shuffle').onclick=()=>{continuation=null;
+$('shuffle').onclick=()=>{stopBlend();continuation=null;
   const history=order.slice(0,cursor+1);
   const played=new Set(history);
   mix=!mix;
@@ -388,7 +449,7 @@ if(media){
   const playbackState=()=>{
     media.playbackState=url?(audio.paused?'paused':'playing'):'none';
   };
-  for(const event of ['play','pause','ended'])audio.addEventListener(event,playbackState);
+  for(const event of ['play','pause','ended'])onAudio(event,playbackState);
 }
 $('local').onchange=()=>{
   localEpoch++;catalog.clear();
@@ -460,7 +521,7 @@ $('connect').onclick=()=>{
     }).requestAccessToken({prompt:''});
   }catch(e){err(e);}
 };
-audio.addEventListener('error',()=>{
+onAudio('error',()=>{
   if(audio.error&&audio.getAttribute('src')){
     retryVisible(true);
     status('Не удалось декодировать аудио. Проверь файл и формат.');
@@ -497,6 +558,6 @@ function toggle(){if(!audio.getAttribute('src')||audio.error){if(queue.length)pl
 for(const id of ['mainToggle','miniToggle'])if($(id))$(id).onclick=toggle;
 if($('miniNext'))$('miniNext').onclick=()=>move(1);
 if($('seek'))$('seek').oninput=()=>{if(Number.isFinite(audio.duration))audio.currentTime=Math.max(0,Math.min(audio.duration,Number($('seek').value)));};
-for(const name of ['loadedmetadata','durationchange','emptied','timeupdate','seeked','play','playing','pause','ended'])audio.addEventListener(name,updateTransport);
+for(const name of ['loadedmetadata','durationchange','emptied','timeupdate','seeked','play','playing','pause','ended'])onAudio(name,updateTransport);
 if($('mainToggle')&&$('seek'))$('mainToggle').closest('.transport')?.classList.add('enhanced');
 updateTransport();render();restoreTab();
