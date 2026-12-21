@@ -1,4 +1,4 @@
-import { artistKeyOf } from './artist-info.mjs?v=profile2';
+import { artistKeyOf } from './artist-info.mjs?v=remote2';
 import { groupAlbums } from './album-library.mjs?v=artists1';
 
 const nameOf = value => typeof value === 'string' ? value.trim().replace(/\s+/g,' ').normalize('NFC') : '';

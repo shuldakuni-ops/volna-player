@@ -28,3 +28,5 @@ console.log('PASS: instant artist profile, aliases, single-flight cache, name-on
 
 const {nextRun}=await import('./continuation.mjs');assert.deepEqual(nextRun(4,1,[0,1],false,i=>i===2?'same':i===3?'other':'same'),[3,2,0,1]);assert.deepEqual(nextRun(2,1,[0,1],false),[0,1]);assert.deepEqual(nextRun(1,0,[0],false),[0]);assert.equal(nextRun(4,1,[0,1],true,i=>i===3?'B':'A',()=>0)[0],3);
 console.log('PASS: end of album prefers another release, handles shuffle and tiny libraries.');
+
+assert.ok(readResult(wiki([page('Synthetic','Synthetic was a French electronic music duo.')]),'Synthetic','en'));assert.ok(readResult(wiki([page('Пример','Пример — французский электронный дуэт.')]),'Пример','ru'));

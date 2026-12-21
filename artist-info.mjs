@@ -9,7 +9,7 @@ const featured={
  links:[['Интервью с артистом · The Flow','https://the-flow.ru/new-flow/vol-7-163onmyneck'],['О дебютном альбоме · The Flow','https://the-flow.ru/releases/163onmyneck-no-offence']]
 };
 const types={ru:['рэпер','певец','певица','музыкант','группа'],en:['rapper','singer','musician','band']};
-const musical=/рэп[её]р|рэп[ -]исполнитель|хип-хоп[ -]исполнитель|музыкант|пев(?:ец|ица)|певц|вокалист|композитор|диджей|(?:рок|поп|рэп|музыкальн\S*|хип-хоп|панк|метал|фолк)[ -](?:групп|дуэт|коллектив)|\b(?:rapper|singer|musician|band|musical duo|composer|vocalist|record producer|DJ)\b/iu;
+const musical=/рэп[её]р|рэп[ -]исполнитель|хип-хоп[ -]исполнитель|музыкант|пев(?:ец|ица)|певц|вокалист|композитор|диджей|электронн\S* (?:музыкальн\S* )?(?:дуэт|проект)|(?:рок|поп|рэп|музыкальн\S*|хип-хоп|панк|метал|фолк)[ -](?:групп|дуэт|коллектив)|\b(?:rapper|singer|musician|band|(?:electronic (?:music )?|musical |hip hop |rock |pop )duo|composer|vocalist|record producer|DJ)\b/iu;
 const wrong=/альбом|сингл|дискограф|фильм|песня|композиция|роман |одноим[её]н|значени[йя]|\b(?:album|song|single|film|discography|novel|disambiguation)\b/iu;
 const source=(lang,title)=>'https://'+lang+'.wikipedia.org/wiki/'+encodeURIComponent(title.replace(/ /g,'_'));
 export function buildUrl(name,lang){

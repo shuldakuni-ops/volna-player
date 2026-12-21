@@ -1,7 +1,7 @@
 import {albumKey} from './cover-lookup.mjs?v=profile2';
 import {groupAlbums,readEntry} from './album-library.mjs?v=artists1';
-import {groupArtists} from './artist-library.mjs?v=profile2';
-import {createArtistInfo,artistKeyOf} from './artist-info.mjs?v=profile2';
+import {groupArtists} from './artist-library.mjs?v=remote2';
+import {createArtistInfo,artistKeyOf} from './artist-info.mjs?v=remote2';
 
 const $=id=>document.getElementById(id);
 const norm=s=>String(s??'').normalize('NFKC').toLocaleLowerCase().trim();

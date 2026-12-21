@@ -3,7 +3,7 @@ import {albumKey,publishedCover} from './cover-lookup.mjs?v=profile2';
 import {folderId,listFiles,tag,shuffled,activeLine,mergeLegacy,tagLength,MAX_TAG} from './core.mjs?v=artists1';
 import {coverCard,embeddedCard,sessionRecord} from './display.mjs?v=album3';
 
-import {createCatalog} from './catalog.mjs?v=profile2';
+import {createCatalog} from './catalog.mjs?v=remote2';
 
 const $=id=>document.getElementById(id);
 let audio=$('audio'),spare=document.createElement('audio');
@@ -380,7 +380,7 @@ async function play(i,adopt=null){
       if(g===generation&&!controller.signal.aborted&&!audio.error){
         status('Если трек не стартовал сам, нажми ▶ в плеере.');
       }
-    });}else updateTransport();
+    });}else{installRemote();updateTransport();}
     status('Воспроизведение: '+f.name);
     prepareNext();
     try{
@@ -439,13 +439,28 @@ $('shuffle').onclick=()=>{stopBlend();continuation=null;
   render();
 };
 $('search').oninput=()=>{render();catalog.searchChanged();};
-if(media){
-  for(const [action,fn] of [
-    ['previoustrack',()=>move(-1)],['nexttrack',()=>move(1)],
+// The OS owns the Control Center layout. Advertise queue navigation, not
+// podcast-style time jumps. Re-register after media element/session changes.
+function previousRemote(){
+ if(!queue.length)return;
+ if(cursor>0){move(-1);return;}
+ if(order.length>1){play(order.length-1);return;}
+ if(queue.length>1&&cursor>=0){const prev=(order[cursor]-1+queue.length)%queue.length;playFromLibrary(queue[prev].id);return;}
+ if(cursor<0)play(0);else if(url)audio.currentTime=0;
+}
+function installRemote(){
+ if(!media)return;
+ const seekto=details=>{if(!url||!Number.isFinite(details?.seekTime)||!Number.isFinite(audio.duration))return;
+  const t=Math.max(0,Math.min(audio.duration,details.seekTime));if(details.fastSeek&&typeof audio.fastSeek==='function')audio.fastSeek(t);else audio.currentTime=t;};
+ for(const [action,fn] of [
+    ['seekbackward',null],['seekforward',null],
     ['play',()=>{if(!url||audio.error)play(Math.max(0,cursor));else audio.play().catch(()=>status('Нажми ▶ в плеере.'));}],
-    ['pause',()=>audio.pause()],
-    ['seekto',details=>{if(Number.isFinite(details.seekTime)&&url)audio.currentTime=details.seekTime;}]
-  ])try{media.setActionHandler(action,fn);}catch{}
+    ['pause',()=>{stopBlend();audio.pause();}],['seekto',seekto],
+    ['previoustrack',previousRemote],['nexttrack',()=>{if(cursor<0&&order.length)play(0);else move(1);}]
+ ])try{media.setActionHandler(action,fn);}catch{/* One unsupported action must not suppress the rest. */}
+}
+if(media){
+  installRemote();for(const event of ['playing','loadedmetadata'])onAudio(event,installRemote);
   const playbackState=()=>{
     media.playbackState=url?(audio.paused?'paused':'playing'):'none';
   };
