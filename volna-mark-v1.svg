@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="name">
+  <title id="name">Волна</title>
+  <defs>
+    <linearGradient id="night" x2=".95" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#293965"/><stop offset=".50" stop-color="#151b37"/><stop offset="1" stop-color="#0b1021"/></linearGradient>
+    <radialGradient id="sky" cx=".23" cy=".13" r=".92"><stop stop-color="#52649e" stop-opacity=".40"/><stop offset=".84" stop-color="#2b365b" stop-opacity="0"/></radialGradient>
+    <radialGradient id="violet" cx=".97" cy=".93" r=".86"><stop stop-color="#473681" stop-opacity=".61"/><stop offset=".88" stop-color="#30264e" stop-opacity="0"/></radialGradient>
+    <linearGradient id="crest" x1="72" y1="134" x2="174" y2="97" gradientUnits="userSpaceOnUse"><stop stop-color="#60e9ca"/><stop offset=".54" stop-color="#a4ffe2"/><stop offset="1" stop-color="#ddffed"/></linearGradient>
+    <linearGradient id="wake" x1="71" y1="168" x2="201" y2="152" gradientUnits="userSpaceOnUse"><stop stop-color="#329fba"/><stop offset=".57" stop-color="#59dbca"/><stop offset="1" stop-color="#8ef8da"/></linearGradient>
+  </defs>
+  <path fill="url(#night)" d="M0 0h256v256H0z"/>
+  <path fill="url(#sky)" d="M0 0h256v256H0z"/>
+  <path fill="url(#violet)" d="M0 0h256v256H0z"/>
+  <path fill="url(#crest)" d="M41 145c24 1 36-14 54-41 15-22 31-37 55-37 17 0 32 8 41 22-18-4-31 2-34 15-3 14 8 24 22 24 13 0 24-7 35-20-4 23-22 43-47 43-24 0-40-16-41-34 0-7 1-13 4-20-10 5-18 17-28 32-16 24-37 34-60 28-5-1-6-10-1-12Z"/>
+  <path fill="url(#wake)" d="M62 172c24-1 40-12 55-31 11 15 27 23 47 23 16 0 30-5 43-14-10 18-29 31-51 31-17 0-32-6-42-15-16 12-34 16-52 10-2-1-2-3 0-4Z"/>
+</svg>
