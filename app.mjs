@@ -1,7 +1,9 @@
+import {nextRun} from './continuation.mjs?v=profile2';
+import {albumKey,publishedCover} from './cover-lookup.mjs?v=profile2';
 import {folderId,listFiles,tag,shuffled,activeLine,mergeLegacy,tagLength,MAX_TAG} from './core.mjs?v=artists1';
 import {coverCard,embeddedCard,sessionRecord} from './display.mjs?v=album3';
 
-import {createCatalog} from './catalog.mjs?v=artist1';
+import {createCatalog} from './catalog.mjs?v=profile2';
 
 const $=id=>document.getElementById(id);
 const audio=$('audio'), retry=$('retry'), remember=$('remember');
@@ -10,12 +12,13 @@ const media=navigator.mediaSession;
 const storageKey='volna.settings';
 let token='', expires=0, queue=[], order=[], cursor=-1, mix=false;
 let url='', abort, generation=0, timed=[], active=-1, scan, connectedFolder='', connectedClient='';
-let pendingNext, expiryTimer, albumOnly=false, localEpoch=0, trackButtons=new Map(), renderedCurrent=-1;
+let continuation=null,pendingNext, expiryTimer, albumOnly=false, localEpoch=0, trackButtons=new Map(), renderedCurrent=-1;
 const catalog=createCatalog({api,onPlayAlbum:playAlbum,onPlayFile:playFromLibrary,getSearch:()=>$('search').value,
- thumbnail:cover=>embeddedCard(cover,192),onViewChange:()=>{}});
+ thumbnail:cover=>embeddedCard(cover,192),onViewChange:view=>{if(view==='tracks')render();}});
 function librarySync(){
  const scope=connectedFolder&&connectedClient?connectedClient+':'+connectedFolder:'local:'+localEpoch;
  catalog.setFiles(queue,scope,queue.length>0&&!!connectedFolder&&!!remember?.checked);
+ if(!catalog.activeIsArtists()&&!catalog.activeIsAlbums())render();
 }
 function playAlbum(ids,start=0){
  const pos=new Map(queue.map((f,i)=>[f.id,i]));const selected=ids.map(id=>pos.get(id)).filter(i=>i!==undefined);
@@ -120,8 +123,12 @@ function forgetNext(){
   pendingNext?.controller.abort();
   pendingNext=undefined;
 }
+function futureRun(){
+ if(!continuation&&cursor>=0&&queue.length)continuation=nextRun(queue.length,order[cursor],albumOnly?order:[],mix,i=>albumKey(catalog.libraryMeta(queue[i]?.id)));
+ return continuation||[];
+}
 function prepareNext(){
-  const file=queue[order[cursor+1]];
+  const file=queue[order[cursor+1]??futureRun()[0]];
   if(pendingNext?.file===file)return;
   forgetNext();
   if(!file||file.file||cursor<0||!token||Date.now()>=expires)return;
@@ -154,7 +161,12 @@ function release(){
 }
 function retryVisible(visible){if(retry)retry.hidden=!visible;}
 if(retry)retry.onclick=()=>play(cursor);
-function clearPlayer(){
+function renderCredit(node,name){
+ node.textContent=name;node.hidden=!name;node.onclick=name?()=>catalog.jumpArtist(name,node):null;
+ if(name)node.setAttribute('aria-label','Об исполнителе: '+name);else node.removeAttribute('aria-label');
+}
+function clearCredits(){renderCredit($('playingArtist'),'');renderCredit($('miniSub'),'');$('lyricHint').hidden=true;}
+function clearPlayer(){continuation=null;clearCredits();
   $('art').removeAttribute('src'); $('art').hidden=true; $('album').textContent=''; $('artNote').textContent='';
   retryVisible(false);
   forgetNext();
@@ -176,7 +188,7 @@ function setQueue(items){
   order=shuffled(queue.length,mix);
   render();updateTransport();
 }
-function refreshQueue(items){
+function refreshQueue(items){continuation=null;
   // Сохраняем идентичность файлов, очередь и позицию при обновлении той же папки.
   const current=queue[order[cursor]];
   const byId=new Map(items.map(item=>[item.id,item]));
@@ -200,31 +212,37 @@ function refreshQueue(items){
 }
 function render(){
   const q=$('search').value.toLocaleLowerCase().trim(), box=$('tracks'), frag=document.createDocumentFragment();
-  trackButtons=new Map();let n=0;
+  catalog.resetRows();trackButtons=new Map();let n=0;
   for(let i=0;i<queue.length;i++){
     const f=queue[i], meta=catalog.libraryMeta(f.id), name=f.name.replace(/\.mp3$/i,'');
     if(q&&!(name+' '+(meta?.artist||'')+' '+(meta?.title||'')+' '+(meta?.album||'')).toLocaleLowerCase().includes(q))continue;
     n++;const b=document.createElement('button');b.className='track-row';b.type='button';
     const number=document.createElement('span');number.className='track-number';number.textContent=String(i+1).padStart(2,'0');number.setAttribute('aria-hidden','true');
     const label=document.createElement('span');label.className='track-label';label.textContent=meta?.title||name;
-    if(meta?.album||meta?.artist){const sub=document.createElement('small');sub.className='track-sub';sub.textContent=[meta.artist,meta.album].filter(Boolean).join(' · ');label.append(sub);}
+    if(meta?.album){const sub=document.createElement('small');sub.className='track-sub';sub.textContent=meta.album;label.append(sub);}
     b.append(number,label); b.setAttribute('aria-current',String(order[cursor]===i)); b.onclick=()=>playFromLibrary(f.id);
-    frag.append(b);trackButtons.set(i,b);
+    const wrap=document.createElement('div'),c=document.createElement('button'),pic=document.createElement('span');
+    wrap.className='queue-entry';c.className='credit-link row-credit';c.type='button';renderCredit(c,meta?.artist||'');pic.className='queue-art';pic.textContent='♪';pic.setAttribute('aria-hidden','true');
+    b.insertBefore(pic,label);wrap.append(b,c);frag.append(wrap);trackButtons.set(i,b);
+    catalog.attachRow(pic,f,d=>{renderCredit(c,d.artist||'');if(d.title)label.firstChild?label.firstChild.textContent=d.title:label.append(d.title);});
   }
   if(!n){const note=document.createElement('p');note.className='library-empty';note.textContent=queue.length?'Совпадений нет. Попробуй другое название.':'Твоя музыкальная библиотека появится здесь после подключения.';frag.append(note);}
   box.replaceChildren(frag);renderedCurrent=cursor<0?-1:order[cursor];
   $('count').textContent=q?n+' из '+queue.length+' треков':queue.length+' треков';
 }
 function draw(data){
-  timed=data.timed;
+  timed=data.timed||[];
   active=-1;
   const l=$('lyrics');
   l.replaceChildren();
   l.scrollTop=0;
+  const hint=$('lyricHint');hint.hidden=!timed.length&&!data.plain;hint.textContent=timed.length?'Нажми строку, чтобы перейти к ней.':'В этом тексте нет отметок времени: перейти по строке нельзя.';
   if(timed.length){
     for(const x of timed){
-      const row=document.createElement('div');
-      row.textContent=x.line;
+      const row=document.createElement('button');row.type='button';row.className='lyric-line';row.textContent=x.line;
+      row.setAttribute('aria-label',mmss(x.ms/1000)+' · '+x.line);
+      row.onclick=()=>{const at=x.ms/1000;if(!url||!Number.isFinite(at)||at<0||!Number.isFinite(audio.duration)||at>=audio.duration)return;
+       audio.currentTime=at;syncLyrics();updateTransport();};
       l.append(row);
     }
     syncLyrics();
@@ -238,13 +256,13 @@ async function readTag(blob){
 }
 function showCard(title,artist,album,png,note){
  $('now').textContent=title;
- $('album').textContent=[artist,album||'Альбом не указан'].filter(Boolean).join(' · ');
+ renderCredit($('playingArtist'),artist);$('album').textContent=album||'Альбом не указан';
  $('artNote').textContent=note;
  $('miniTitle').textContent=title;
- if($('miniSub'))$('miniSub').textContent=artist||album||'Волна';
+ renderCredit($('miniSub'),artist);
  const miniArt=$('miniArt');if(png){miniArt.src=png;miniArt.hidden=false;}else{miniArt.hidden=true;miniArt.removeAttribute('src');}
  const img=$('art'); if(png){img.src=png;img.hidden=false;}else{img.removeAttribute('src');img.hidden=true;}
- if(media&&'MediaMetadata'in window)try{media.metadata=new MediaMetadata({title,artist,album,artwork:png?[{src:png,sizes:'512x512',type:'image/png'}]:[]});}catch{}
+ if(media&&'MediaMetadata'in window)try{media.metadata=new MediaMetadata({title,artist,album,artwork:png?[{src:png,sizes:'512x512',...(png.startsWith('data:image/png')?{type:'image/png'}:{})}]:[]});}catch{}
 }
 async function applyCard(file,data,g){
  const filename=file.name.replace(/\.mp3$/i,''), title=data.title||filename, artist=data.artist||'', album=data.album||'';
@@ -252,19 +270,30 @@ async function applyCard(file,data,g){
  let png=null;
  if(data.cover)try{png=await embeddedCard(data.cover);}catch{}
  if(g!==generation)return;
- const note=png?'Обложка из файла':'Обложка плеера';
+ let note=png?'Обложка из файла':'Обложка не найдена · оформление плеера';
+ if(png)catalog.rememberCover(file.id,data,png,'embedded');
+ const real=!!png;
  if(!png)try{png=fallback();}catch{}
  showCard(title,artist,album,png,note);
+ if(!real&&artist){
+  const signal=abort.signal;
+  try{
+   let actual=await catalog.siblingCover(file.id,data,signal),kind='local';
+   if(!actual&&!signal.aborted){actual=await publishedCover(data,signal);kind='remote';}
+   if(!actual||g!==generation||signal.aborted)return;
+   catalog.rememberCover(file.id,data,actual,kind);showCard(title,artist,album,actual,kind==='remote'?'Обложка релиза · Cover Art Archive':'Обложка из другого трека этого альбома');
+  }catch{/* A cover outage never interrupts the playing track. */}
+ }
 }
 async function play(i){
   if(i<0||i>=order.length)return;
-  retryVisible(false);
+  continuation=null;retryVisible(false);
   abort?.abort();
   const controller=new AbortController();
   abort=controller;
   const g=++generation;
   release();
-  cursor=i;
+  cursor=i;clearCredits();
   const f=queue[order[i]];
   const prefetched=takeNext(f);
   if(prefetched)controller.signal.addEventListener('abort',()=>prefetched.controller.abort(),{once:true});
@@ -295,7 +324,7 @@ async function play(i){
     prepareNext();
     try{
       const parsed=await readTag(blob);
-      if(g===generation){draw(parsed);await applyCard(f,parsed,g);}
+      if(g===generation){catalog.notePlayed(f.id,parsed);draw(parsed);await applyCard(f,parsed,g);}
     }catch{
       if(g===generation){$('lyrics').textContent='Не удалось прочитать встроенный текст MP3.';await applyCard(f,{},g);}
     }
@@ -309,29 +338,35 @@ async function play(i){
 }
 function move(d){
   if(!order.length)return;
+  if(d===1&&cursor>=0&&cursor===order.length-1){
+   const tail=futureRun();if(!tail.length)return;
+   // Preserve the recent history for "Назад" without unbounded growth across cycles.
+   const history=order.slice(-queue.length);order=history.concat(tail);cursor=history.length-1;
+   albumOnly=false;continuation=null;
+  }
   const n=cursor<0?0:cursor+d;
   if(n>=0&&n<order.length)play(n);
 }
 audio.addEventListener('ended',()=>{
-  if(audio.ended)move(1);
+  if(audio.ended&&!audio.error&&url&&audio.currentSrc===url)move(1);
 });
 function syncLyrics(){
   if(!timed.length)return;
   const n=activeLine(timed,audio.currentTime);
   if(n===active)return;
   const l=$('lyrics');
-  l.children[active]?.classList.remove('active');
+  l.children[active]?.classList.remove('active');l.children[active]?.removeAttribute('aria-current');
   active=n;
   const row=l.children[n];
   if(row){
-    row.classList.add('active');
+    row.classList.add('active');row.setAttribute('aria-current','true');
     l.scrollTop=Math.max(0,row.offsetTop-l.clientHeight/3);
   }
 }
 for(const event of ['timeupdate','seeked'])audio.addEventListener(event,syncLyrics);
 $('prev').onclick=()=>move(-1);
 $('next').onclick=()=>move(1);
-$('shuffle').onclick=()=>{
+$('shuffle').onclick=()=>{continuation=null;
   const history=order.slice(0,cursor+1);
   const played=new Set(history);
   mix=!mix;
@@ -453,7 +488,7 @@ function mmss(t){if(!Number.isFinite(t)||t<0)return '0:00';return Math.floor(t/6
 function updateTransport(){
  const playing=!!audio.getAttribute('src')&&!audio.paused,have=queue.length>0, valid=Number.isFinite(audio.duration)&&audio.duration>0;
  for(const id of ['mainToggle','miniToggle']){const el=$(id);if(!el)continue;el.disabled=!have;el.dataset.playing=String(playing);el.setAttribute('aria-label',playing?'Пауза':'Воспроизвести');}
- if($('miniNext'))$('miniNext').disabled=cursor<0||cursor>=order.length-1;
+ if($('miniNext'))$('miniNext').disabled=cursor<0||queue.length===0;
  if($('seek')){$('seek').disabled=!valid;$('seek').max=valid?audio.duration:100;$('seek').value=valid?audio.currentTime:0;
  const p=valid?Math.max(0,Math.min(100,audio.currentTime/audio.duration*100)):0;$('seek').style.setProperty('--progress',p+'%');$('seek').setAttribute('aria-valuetext',mmss(audio.currentTime)+' / '+mmss(audio.duration));}
  if($('elapsed'))$('elapsed').textContent=mmss(audio.currentTime);if($('duration'))$('duration').textContent=mmss(audio.duration);

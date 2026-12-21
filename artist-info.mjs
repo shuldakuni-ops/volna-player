@@ -1,88 +1,72 @@
-// Public facts only. No library scan runs this module: the listener first
-// explains what leaves the device, then sends one user-selected artist name.
-const base = 'https://www.wikidata.org/w/api.php';
-const seen = new Map(), selected = new Map();
-const qid = /^Q[1-9]\d{0,15}$/;
-const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const clean = (x, max) => typeof x === 'string' ? x.replace(/\s+/g,' ').trim().slice(0,max) : '';
-const add = (tag, cls, label) => {const e=document.createElement(tag);if(cls)e.className=cls;if(label)e.textContent=label;return e;};
-const button = (label, cls) => {const b=add('button',cls,label);b.type='button';return b;};
-const limited = (map,k,v) => {if(map.size>=60)map.delete(map.keys().next().value);map.set(k,v);};
-export function searchURL(name) {
-  const params=new URLSearchParams({action:'wbsearchentities',language:'ru',uselang:'ru',type:'item',limit:'7',format:'json',origin:'*',search:clean(name,220)});
-  return base+'?'+params;
+// Look up only the artist whose card was opened. Never send album/file titles,
+// playlists, Drive IDs, credentials or referrers to external reference sources.
+const clean=s=>String(s??'').normalize('NFC').replace(/\s+/gu,' ').trim();
+const fold=s=>clean(s).toLowerCase();
+const special=/^163[\s_-]*(?:on[\s_-]*my[\s_-]*neck|он[\s_-]*май[\s_-]*н[еэ]к)$/iu;
+export const artistKeyOf=s=>special.test(clean(s))?'163onmyneck':fold(s);
+const featured={
+ text:'163ONMYNECK записывает рэп в стиле детройт и связан с объединением Melon Music. В феврале 2022 года он выпустил дебютный альбом «No Offence» с OG Buda, MAYOT и Scally Milano. Большую часть пластинки он записал дома: в интервью The Flow артист вспоминал, что трек «Коммерция» начитал на кухне, поставив ноутбук на подоконник.',
+ links:[['Интервью с артистом · The Flow','https://the-flow.ru/new-flow/vol-7-163onmyneck'],['О дебютном альбоме · The Flow','https://the-flow.ru/releases/163onmyneck-no-offence']]
+};
+const types={ru:['рэпер','певец','певица','музыкант','группа'],en:['rapper','singer','musician','band']};
+const musical=/рэп[её]р|рэп[ -]исполнитель|хип-хоп[ -]исполнитель|музыкант|пев(?:ец|ица)|певц|вокалист|композитор|диджей|(?:рок|поп|рэп|музыкальн\S*|хип-хоп|панк|метал|фолк)[ -](?:групп|дуэт|коллектив)|\b(?:rapper|singer|musician|band|musical duo|composer|vocalist|record producer|DJ)\b/iu;
+const wrong=/альбом|сингл|дискограф|фильм|песня|композиция|роман |одноим[её]н|значени[йя]|\b(?:album|song|single|film|discography|novel|disambiguation)\b/iu;
+const source=(lang,title)=>'https://'+lang+'.wikipedia.org/wiki/'+encodeURIComponent(title.replace(/ /g,'_'));
+export function buildUrl(name,lang){
+ const names=[name,...types[lang].map(x=>name+' ('+x+')')];
+ return 'https://'+lang+'.wikipedia.org/w/api.php?'+new URLSearchParams({action:'query',format:'json',formatversion:'2',origin:'*',prop:'pageprops|extracts',exintro:'1',explaintext:'1',exchars:'650',exlimit:'max',redirects:'1',titles:names.join('|')});
 }
-export function artistRows(data) {
-  if(!Array.isArray(data?.search))return [];
-  // Pure display strings only. Source URLs are constructed from validated IDs.
-  const ids=new Set();
-  return data.search.flatMap(r=>{
-    if(!qid.test(r?.id)||ids.has(r.id))return [];
-    const label=clean(r.label,160),description=clean(r.description,260);
-    if(!label||!description)return [];
-    // Exclude clearly different types even if they mention a singer in their description.
-    if(/^(?:музыкальн\w* )?(?:альбом|концерт|фильм|песня|сингл|композиция|эпизод|саундтрек|дискография|studio album|album|song|single|film)\b/iu.test(description)||
-      /^(?:альбом|концерт|фильм|песня|сингл|композиция|эпизод|саундтрек|дискография)(?:\s|$)/iu.test(description))return [];
-    ids.add(r.id);return [{id:r.id,label,description}];
-  });
+export function readResult(data,name,lang){
+ const q=data?.query;if(!q)return null;
+ const titles=new Map([...(q.normalized||[]),...(q.redirects||[])].map(r=>[fold(r.from),fold(r.to)]));
+ const match=new Set();
+ for(const start of [name,...types[lang].map(t=>name+' ('+t+')')]){
+  let s=fold(start);const visited=new Set();while(titles.has(s)&&!visited.has(s)){visited.add(s);s=titles.get(s);}match.add(s);
+ }
+ const rows=(q.pages||[]).filter(p=>{
+  const extract=clean(p.extract);if(!p.title||p.missing||p.ns!==0||!match.has(fold(p.title))||!extract||p.pageprops?.disambiguation!==undefined)return false;
+  const desc=clean(p.pageprops?.['wikibase-shortdesc']);
+  const clause=(extract.split(/(?<=[.!?])\s+/u)[0]||'').slice(0,320);
+  return (musical.test(desc)&&!wrong.test(desc))||(!wrong.test(desc)&&musical.test(clause)&&!wrong.test(clause));
+ });
+ if(rows.length!==1)return null; // No attaching a plausible but ambiguous namesake.
+ const p=rows[0],txt=clean(p.extract);
+ return {text:txt.length>550?(txt.slice(0,548).replace(/\s+\S*$/u,'')+'…'):txt,
+  links:[['Википедия ('+lang.toUpperCase()+') · статья и авторы',source(lang,p.title)],['CC BY-SA 4.0','https://creativecommons.org/licenses/by-sa/4.0/']]};
 }
-export function confirmedArtist(data) {
-  return (data?.claims?.P434||[]).some(c=>c.rank!=='deprecated'&&uuid.test(c?.mainsnak?.datavalue?.value||''));
-}
+const cache=new Map(),pending=new Map();
 async function request(url){
- const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),9000);
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),4500);
  try{
-  const r=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:ctl.signal,cache:'no-store'});
-  if(!r.ok)throw Error('http');
-  const data=await r.json();if(data?.error)throw Error('service');return data;
+  const res=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:ctrl.signal});if(!res.ok)throw Error('http');
+  const data=await res.json();if(!data.query||data.error)throw Error('service');return data;
  }finally{clearTimeout(timer);}
 }
-function link(text,href){
- const a=add('a','artist-info-source',text);a.href=href;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';return a;
-}
-export function createArtistInfo(name){
- const artist=clean(name,220), card=add('section','artist-info'), head=add('h4','', 'Об исполнителе');
- const lead=add('p','artist-info-lead');
- const body=add('div','artist-info-results');
- card.append(head,lead,body);
- const lookup=button('Найти справку','artist-info-button');
- const web=()=>link('Поиск в Wikidata ↗','https://www.wikidata.org/wiki/Special:Search?search='+encodeURIComponent(artist));
- function initial(){
-  lead.textContent='Справка из Wikidata по запросу. Сервис получит только имя «'+artist+'», без списка треков и данных Диска.';
-  body.replaceChildren(lookup);
- }
- function show(r){
-  lead.textContent=r.description[0].toLocaleUpperCase('ru')+r.description.slice(1);
-  const change=button('Другой исполнитель','artist-info-button');
-  change.onclick=()=>{selected.delete(artist);choose(seen.get(artist)||[]);};
-  body.replaceChildren(link(r.label+' · Wikidata ↗','https://www.wikidata.org/wiki/'+r.id),change);
- }
- function choose(rows){
-  lead.textContent=rows.length?'Выбери нужного исполнителя. Одноимённые записи не привязываются автоматически.':'Подходящая справка не нашлась. Треки и информация из твоих MP3 остаются доступны.';
-  body.replaceChildren();
-  for(const row of rows){
-   const b=button(row.label+' · '+row.description,'artist-info-option');
-   b.onclick=async()=>{
-    body.replaceChildren();lead.textContent='Проверяю запись исполнителя…';
-    try{
-     const data=await request(base+'?'+new URLSearchParams({action:'wbgetclaims',entity:row.id,property:'P434',format:'json',origin:'*'}));
-     if(confirmedArtist(data)){limited(selected,artist,row);show(row);return;}
-     lead.textContent='В этой записи нет подтверждения, что это музыкальный исполнитель. Автоматически связывать её с треками не будем.';
-     body.append(link('Проверить запись в Wikidata ↗','https://www.wikidata.org/wiki/'+row.id));
-    }catch{lead.textContent='Справочник сейчас не ответил. Музыку можно слушать дальше.';}
-    const back=button('Вернуться к вариантам','artist-info-button');back.onclick=()=>choose(rows);body.append(back);
-   };
-   body.append(b);
+function fixed(name){return artistKeyOf(name)==='163onmyneck'?featured:null;}
+export function resolveArtist(name){
+ name=clean(name);const key=artistKeyOf(name);
+ if(fixed(name))return Promise.resolve(fixed(name));
+ if(!name||name.length>120||/[|\u0000-\u001f]/u.test(name))return Promise.resolve({missing:true});
+ const hit=cache.get(key);if(hit&&hit.until>Date.now())return Promise.resolve(hit.value);
+ if(pending.has(key))return pending.get(key);
+ const work=(async()=>{
+  let failed=false,result=null;
+  for(const lang of ['ru','en']){
+   try{result=readResult(await request(buildUrl(name,lang)),name,lang);if(result)break;}catch{failed=true;}
   }
-  body.append(web());
- }
- lookup.onclick=async()=>{
-  if(seen.has(artist)){choose(seen.get(artist));return;}
-  lookup.disabled=true;lead.textContent='Ищу публичную справку…';
-  try{const rows=artistRows(await request(searchURL(artist)));limited(seen,artist,rows);choose(rows);}
-  catch{lead.textContent='Не удалось связаться с Wikidata. Можно повторить запрос или открыть справочник отдельно.';body.replaceChildren(lookup,web());}
-  finally{lookup.disabled=false;}
+  const value=result||(failed?{offline:true}:{missing:true});
+  if(cache.size>=128)cache.delete(cache.keys().next().value);
+  cache.set(key,{value,until:Date.now()+(result?86400000:failed?30000:600000)});return value;
+ })().finally(()=>pending.delete(key));pending.set(key,work);return work;
+}
+const el=(tag,cls,label)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(label)n.textContent=label;return n;};
+export function createArtistInfo(name){
+ const card=el('section','artist-info'),title=el('h3','','Об исполнителе'),lead=el('p','artist-info-lead'),body=el('div','artist-info-results');
+ card.append(title,lead,body);lead.setAttribute('role','status');
+ const show=r=>{
+  if(r.text){lead.textContent=r.text;for(const [label,href] of r.links){const a=el('a','artist-info-source',label+' ↗');a.href=href;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';body.append(a);}return;}
+  lead.textContent=r.offline?'Справочник сейчас не ответил. Музыка и альбомы доступны ниже.':'Биографию под этим именем однозначно определить не удалось. Музыка и альбомы доступны ниже.';
  };
- if(selected.has(artist))show(selected.get(artist));else initial();
+ const instant=fixed(name);if(instant)show(instant);else{lead.textContent='Загружаем биографию…';resolveArtist(name).then(show);}
  return card;
 }

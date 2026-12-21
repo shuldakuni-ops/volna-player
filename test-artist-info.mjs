@@ -1,9 +1,30 @@
 import assert from 'node:assert/strict';
-import {searchURL,artistRows,confirmedArtist,createArtistInfo} from './artist-info.mjs';
-const u=new URL(searchURL('  Test & Co ')); assert.equal(u.searchParams.get('search'),'Test & Co'); assert.equal(u.origin,'https://www.wikidata.org'); assert.deepEqual([...u.searchParams.keys()].sort(),['action','format','language','limit','origin','search','type','uselang'].sort());
-const one={id:'Q1234',label:'Example',description:'композитор'}, rows=artistRows({search:[one,one,{...one,id:'javascript:x'},{...one,id:'Q17',description:'альбом исполнителя'}]}); assert.equal(rows.length,1); assert.equal(rows[0].id,'Q1234');
-const ref={mainsnak:{datavalue:{value:'4f9a4500-7777-4379-898e-89aa3daa362d'}}}; assert.ok(confirmedArtist({claims:{P434:[ref]}})); assert.ok(!confirmedArtist({claims:{P434:[{...ref,rank:'deprecated'}]}}));assert.ok(!confirmedArtist({}));
-const e=(tag)=>({tag,children:[],textContent:'',append(...kids){this.children.push(...kids);},replaceChildren(...kids){this.children=kids;}});globalThis.document={createElement:e};
-let calls=[];globalThis.fetch=async (url,options)=>{calls.push({url,options});return {ok:true,json:async()=>url.includes('wbgetclaims')?{claims:{P434:[ref]}}:{search:[one]}};};
-const card=createArtistInfo('Public Test Artist'),body=card.children[2];assert.equal(calls.length,0);await body.children[0].onclick();assert.equal(calls.length,1);await body.children[0].onclick();assert.equal(calls.length,2);assert.ok(calls.every(c=>c.options.credentials==='omit'&&c.options.referrerPolicy==='no-referrer'));assert.equal(body.children[0].href,'https://www.wikidata.org/wiki/Q1234');assert.equal(card.children[1].textContent,'Композитор');const again=createArtistInfo('Public Test Artist');assert.equal(again.children[1].textContent,'Композитор');assert.equal(calls.length,2);
-console.log('Artist info fixtures: no network on render; safe per-name search, deliberate disambiguation, P434 and source link OK.');
+import {artistKeyOf,readResult,resolveArtist,createArtistInfo} from './artist-info.mjs';
+import {exactGroup,albumKey} from './cover-lookup.mjs';
+const wiki=(pages,redirects=[])=>({query:{pages,redirects}});
+const page=(title,extract,extra={})=>({ns:0,title,extract,...extra});
+const hit=wiki([page('Volna Fixture (singer)','Volna Fixture is a singer and songwriter.')]);
+const alias=wiki([page('Другой псевдоним','Другой псевдоним — российский рэпер и композитор.')],[{from:'Артист',to:'Другой псевдоним'}]);
+assert.match(readResult(hit,'Volna Fixture','en').text,/singer/);
+assert.match(readResult(alias,'Артист','ru').links[0][1],/^https:\/\/ru\.wikipedia.org\/wiki\//);
+assert.equal(readResult(wiki([page('X','X is a singer.',{pageprops:{disambiguation:''}})]),'X','en'),null);
+assert.equal(readResult(wiki([page('X','X is an album by rapper Y.')]),'X','en'),null);
+assert.equal(readResult(wiki([page('X','X is a rapper.'),page('X (singer)','X is a singer.')]),'X','en'),null);
+assert.equal(readResult(wiki([page('Y','Y is a singer.')]),'X','en'),null);
+let calls=[];globalThis.fetch=async (url,options)=>{calls.push({url,options});return {ok:true,json:async()=>url.includes('en.wikipedia.org')?hit:wiki([])};};
+const el=tag=>({tag,children:[],textContent:'',append(...kids){this.children.push(...kids);},setAttribute(){}});
+globalThis.document={createElement:el};
+for(const name of ['163ONMYNECK','163 on my neck','163 он май нек','163 Он Май Нэк']){
+ const card=createArtistInfo(name);assert.equal(artistKeyOf(name),'163onmyneck');assert.match(card.children[1].textContent,/No Offence/);assert.match(card.children[2].children[0].href,/the-flow\.ru/);
+}assert.equal(calls.length,0);
+const both=await Promise.all([resolveArtist('Volna Fixture'),resolveArtist('Volna Fixture')]);assert.equal(both[0],both[1]);assert.match(both[0].text,/songwriter/);assert.equal(calls.length,2);
+assert.equal((await resolveArtist('Volna Fixture')).text,both[0].text);assert.equal(calls.length,2);
+assert.ok(calls.every(({options})=>options.credentials==='omit'&&options.referrerPolicy==='no-referrer'));
+globalThis.fetch=async()=>{throw Error('offline')};assert.deepEqual(await resolveArtist('No connection fixture'),{offline:true});
+const id='98761234-1234-1234-abcd-123456789abc', release={id,title:'A','artist-credit':[{name:'B'}],'primary-type':'Single'};
+assert.equal(exactGroup([release],'A','B',true),id);assert.equal(exactGroup([release],'A','C'),null);assert.equal(exactGroup([release,release],'A','B'),null);assert.equal(exactGroup([{...release,'primary-type':'Album'}],'A','B',true),null);
+assert.notEqual(albumKey({artist:'A',album:'1'}),albumKey({artist:'B',album:'1'}));assert.equal(albumKey({artist:'A'}),'');
+console.log('PASS: instant artist profile, aliases, single-flight cache, name-only request, disambiguation, provider failure, strict artwork identity.');
+
+const {nextRun}=await import('./continuation.mjs');assert.deepEqual(nextRun(4,1,[0,1],false,i=>i===2?'same':i===3?'other':'same'),[3,2,0,1]);assert.deepEqual(nextRun(2,1,[0,1],false),[0,1]);assert.deepEqual(nextRun(1,0,[0],false),[0]);assert.equal(nextRun(4,1,[0,1],true,i=>i===3?'B':'A',()=>0)[0],3);
+console.log('PASS: end of album prefers another release, handles shuffle and tiny libraries.');

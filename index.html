@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-  <link rel="stylesheet" href="./style.css?v=artist1">
+  <link rel="stylesheet" href="./style.css?v=profile2">
 </head>
 <body>
   <a class="skip" href="#library">К медиатеке</a>
@@ -30,7 +30,7 @@
         <label class="check"><input id="remember" type="checkbox"> Запомнить ссылку и идентификатор на этом устройстве</label>
         <label class="check"><input id="keepSession" type="checkbox"> Не отключать Диск при обновлении этой вкладки</label>
         <div class="actions"><button id="connect" class="primary">Подключить Диск</button><button id="disconnect">Отключить</button></div>
-        <small>Google даёт разрешение на чтение Диска. Плеер читает выбранную папку, без подпапок и записи. Без галочки доступ остаётся только в памяти страницы. С галочкой временный ключ Google сохраняется в этой вкладке до истечения срока или отключения Диска. На общем устройстве не включай. Если включено «Запомнить ссылку и идентификатор», каталог и теги также сохраняются только на этом устройстве, без ключа доступа в кэше.</small>
+        <small>Google даёт разрешение на чтение Диска. Плеер читает выбранную папку, без подпапок и записи. Без галочки доступ остаётся только в памяти страницы. С галочкой временный ключ Google сохраняется в этой вкладке до истечения срока или отключения Диска. На общем устройстве не включай. Если включено «Запомнить ссылку и идентификатор», каталог и теги также сохраняются только на этом устройстве, без ключа доступа в кэше. При открытии карточки для поиска биографии в Википедию может передаваться только имя исполнителя, без треков, названий файлов или доступа к Диску. Если для включённой песни нет обложки, для поиска иллюстрации плеер может отправить в MusicBrainz имя артиста и название релиза или сингла. Вся медиатека не отправляется.</small>
         <label class="local-label" for="local">Локальная проверка MP3<input id="local" type="file" accept="audio/mpeg,.mp3" multiple></label>
       </div>
       </details>
@@ -62,7 +62,7 @@
         <div class="player-top"><span class="eyebrow"><span class="live-dot"></span> СЕЙЧАС ИГРАЕТ</span><span class="player-glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2M2 19c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2"/></svg></span></div>
         <div class="record">
           <div class="art-canvas"><div class="art-placeholder" aria-hidden="true"><span></span><i></i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2M2 19c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2"/></svg></div><img id="art" width="512" height="512" hidden alt="Обложка текущего трека"></div>
-          <div class="record-copy"><strong id="now">Ничего не играет</strong><p id="album"></p><small id="artNote"></small></div>
+          <div class="record-copy"><strong id="now">Ничего не играет</strong><button type="button" id="playingArtist" class="credit-link now-credit" hidden></button><p id="album"></p><small id="artNote"></small></div>
         </div>
         <div class="transport">
           <audio id="audio" controls preload="metadata"></audio>
@@ -70,15 +70,15 @@
           <div class="controls"><button id="prev" title="Назад" aria-label="Назад" type="button"><span class="prev-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M6 5a1 1 0 0 0-1 1v12a1 1 0 0 0 1.53.85l9-6a1 1 0 0 0 0-1.7l-9-6A1 1 0 0 0 6 5Z"/><path d="M18 5v14"/></svg></span></button><button id="mainToggle" class="mainToggle" aria-label="Воспроизвести" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M8 5a1 1 0 0 0-1 1v12a1 1 0 0 0 1.53.85l9-6a1 1 0 0 0 0-1.7l-9-6A1 1 0 0 0 8 5Z"/></svg></button><button id="next" title="Дальше" aria-label="Дальше" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M6 5a1 1 0 0 0-1 1v12a1 1 0 0 0 1.53.85l9-6a1 1 0 0 0 0-1.7l-9-6A1 1 0 0 0 6 5Z"/><path d="M18 5v14"/></svg></button><button id="shuffle" aria-pressed="false" type="button">Перемешать</button></div>
         </div>
         <button id="retry" class="primary" hidden>Повторить загрузку</button>
-        <div class="lyrics-panel"><h2>Текст песни</h2><div id="lyrics" class="lyrics" aria-label="Текст песни">Здесь появится текст из MP3.</div></div>
+        <div class="lyrics-panel"><h2>Текст песни</h2><p id="lyricHint" class="lyric-hint" hidden></p><div id="lyrics" class="lyrics" aria-label="Текст песни">Здесь появится текст из MP3.</div></div>
       </section>
     </div>
     <footer class="signature"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2M2 19c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2"/></svg><span>ВОЛНА</span><span>ЛИЧНАЯ МУЗЫКАЛЬНАЯ БИБЛИОТЕКА</span></footer>
   </main>
   <aside class="mini" id="mini" hidden aria-label="Быстрое управление">
-    <div class="mini-inner"><a href="#player" class="mini-record"><span class="mini-thumb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2M2 19c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2"/></svg><img id="miniArt" width="44" height="44" alt="" hidden></span><span><span class="micro" id="miniSub">ПЛЕЕР</span><strong id="miniTitle">Ничего не играет</strong></span></a><div class="mini-controls"><button id="miniToggle" type="button" aria-label="Воспроизвести" class="mini-toggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M8 5a1 1 0 0 0-1 1v12a1 1 0 0 0 1.53.85l9-6a1 1 0 0 0 0-1.7l-9-6A1 1 0 0 0 8 5Z"/></svg></button><button id="miniNext" type="button" aria-label="Следующий трек"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M6 5a1 1 0 0 0-1 1v12a1 1 0 0 0 1.53.85l9-6a1 1 0 0 0 0-1.7l-9-6A1 1 0 0 0 6 5Z"/><path d="M18 5v14"/></svg></button></div></div>
+    <div class="mini-inner"><div class="mini-record"><a href="#player" class="mini-thumb" aria-label="Открыть плеер"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2M2 19c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2"/></svg><img id="miniArt" width="44" height="44" alt="" hidden></a><span class="mini-copy"><a href="#player" id="miniTitle">Ничего не играет</a><button type="button" class="credit-link mini-credit" id="miniSub" hidden></button></span></div><div class="mini-controls"><button id="miniToggle" type="button" aria-label="Воспроизвести" class="mini-toggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M8 5a1 1 0 0 0-1 1v12a1 1 0 0 0 1.53.85l9-6a1 1 0 0 0 0-1.7l-9-6A1 1 0 0 0 8 5Z"/></svg></button><button id="miniNext" type="button" aria-label="Следующий трек"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M6 5a1 1 0 0 0-1 1v12a1 1 0 0 0 1.53.85l9-6a1 1 0 0 0 0-1.7l-9-6A1 1 0 0 0 6 5Z"/><path d="M18 5v14"/></svg></button></div></div>
   </aside>
   <script src="https://accounts.google.com/gsi/client" async></script>
-  <script type="module" src="./app.mjs?v=artist1"></script>
+  <script type="module" src="./app.mjs?v=profile2"></script>
 </body>
 </html>

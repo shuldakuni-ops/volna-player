@@ -1,3 +1,4 @@
+import { artistKeyOf } from './artist-info.mjs?v=profile2';
 import { groupAlbums } from './album-library.mjs?v=artists1';
 
 const nameOf = value => typeof value === 'string' ? value.trim().replace(/\s+/g,' ').normalize('NFC') : '';
@@ -14,7 +15,7 @@ export function groupArtists(files, entries, albumIndex = null) {
     if (data.error) { error++; continue; }
     const name = nameOf(data.artist);
     if (!name) { unknown.push(file); continue; }
-    const key = keyOf(name);
+    const key = artistKeyOf(name);
     let artist = byKey.get(key);
     if (!artist) {
       artist = { key, name, files:[], albums:[], genres:new Map(), coverId:null, remaining:[] };

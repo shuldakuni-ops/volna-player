@@ -1,6 +1,7 @@
+import {albumKey} from './cover-lookup.mjs?v=profile2';
 import {groupAlbums,readEntry} from './album-library.mjs?v=artists1';
-import {groupArtists} from './artist-library.mjs?v=artists1';
-import {createArtistInfo} from './artist-info.mjs?v=artist1';
+import {groupArtists} from './artist-library.mjs?v=profile2';
+import {createArtistInfo,artistKeyOf} from './artist-info.mjs?v=profile2';
 
 const $=id=>document.getElementById(id);
 const norm=s=>String(s??'').normalize('NFKC').toLocaleLowerCase().trim();
@@ -56,10 +57,51 @@ export function createCatalog({api,onPlayAlbum,onPlayFile,getSearch,thumbnail,on
  let files=[], byId=new Map(), fileRevisions=new Map(), entries=new Map(), tiles=new Map(), thumbs=new Map(), thumbCalls=new Map();
  let folder=null, remember=false, controller=new AbortController(), scanController=null, cache=null, cacheReady=null;
  let inArtists=false, artistKey=null, artistSignature='', artistAnalysis=null, artistAnalysisFor=null, artistMax=48, fromArtist=null;
+ let returnView=null;
  let artistTiles=new Map(), artistNodes=new Map(), artistArt=null, infoKey=null, infoNode=null;
  let inAlbums=false, selected=null, current=null, hadScan=false, stopped=false, truncated=false;
  let maxTiles=48, repaintTimer, cacheTimer, pendingCache=[], lastDetailSignature='';
  let analysis=null, analysisDirty=true, detailNodes=new Map(), headerArt=null, headerCoverId=null;
+ const displayCovers=new Map(); // Only real, resolved covers, no generated identities.
+ function rememberCover(id,meta,src,note){if(!src)return;const key=albumKey(meta);
+  if(key){if(displayCovers.size>=72)displayCovers.delete(displayCovers.keys().next().value);displayCovers.set(key,{src,note});}
+  if(thumbs.size>=72)thumbs.delete(thumbs.keys().next().value);thumbs.set(id,src);
+ }
+ async function siblingCover(id,meta,signal){const key=albumKey(meta);if(!key)return '';
+  await loadCache(signal);if(signal.aborted)return '';const saved=displayCovers.get(key);if(saved?.note!=='remote'&&saved?.src)return saved.src;
+  const peer=[...entries].find(([k,v])=>k!==id&&v.hasCover&&albumKey(v)===key);if(!peer)return '';
+  if(thumbs.get(peer[0]))return thumbs.get(peer[0]);
+  const f=byId.get(peer[0]);if(!f)return '';const d=await readEntry(f,api,signal,true);
+  return d.cover&&!signal.aborted?await thumbnail(d.cover):'';
+ }
+ // Visible queue rows read local/Drive tags only. Never run web searches for the queue.
+ let rowEpoch=0,rowBusy=0;const rowPending=new Map(),rowStates=new WeakMap();
+ const rowObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(es=>{
+  for(const e of es){const state=rowStates.get(e.target);if(!state)continue;
+   if(e.isIntersecting&&e.target.isConnected){rowPending.set(e.target,state);}else rowPending.delete(e.target);
+  }rowPump();
+ },{root:$('tracks'),rootMargin:'32px'}):null;
+ function resetRows(){rowEpoch++;rowPending.clear();rowObserver?.disconnect();}
+ function attachRow(box,file,callback){
+  const state={file,callback,epoch:rowEpoch,signal:controller.signal};rowStates.set(box,state);rowObserver?.observe(box);
+ }
+ function rowPump(){while(rowBusy<2&&rowPending.size){
+  const [box,state]=rowPending.entries().next().value;rowPending.delete(box);if(state.signal.aborted||state.epoch!==rowEpoch||!box.isConnected)continue;
+  rowObserver?.unobserve(box);rowBusy++;
+  (async()=>{const {file,signal,callback}=state;let data=entries.get(file.id),src=thumbs.get(file.id);
+   try{if(!data||(!src&&data.hasCover)){
+    const d=await readEntry(file,api,signal,true);if(signal.aborted||state.epoch!==rowEpoch)return;
+    const {cover,...meta}=d;data=meta;entries.set(file.id,data);analysisDirty=true;
+    if(cover&&!src){src=await thumbnail(cover);if(!signal.aborted&&src)rememberCover(file.id,data,src,'embedded');}
+   }
+   if(!data||signal.aborted||state.epoch!==rowEpoch||!box.isConnected)return;
+   callback(data);src=src||displayCovers.get(albumKey(data))?.src;
+   if(!src)src=await siblingCover(file.id,data,signal);
+   if(signal.aborted||state.epoch!==rowEpoch||!box.isConnected)return;
+   if(src){const im=make('img');im.alt='';im.decoding='async';im.referrerPolicy='no-referrer';im.src=src;box.replaceChildren(im);}
+   }catch{/* An unreadable thumbnail does not disable playback. */}
+  })().finally(()=>{rowBusy--;rowPump();});
+ }}
  const pendingThumbs=new Set();let coverWorkers=0;
  const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(es=>{
   for(const e of es)if(e.isIntersecting&&e.target.coverId){observer.unobserve(e.target);queueThumb(e.target.coverId);}
@@ -76,9 +118,9 @@ export function createCatalog({api,onPlayAlbum,onPlayFile,getSearch,thumbnail,on
  function cacheFlush(){clearTimeout(cacheTimer);cacheTimer=undefined;const batch=pendingCache;pendingCache=[];if(remember)writeCached(cache,folder,batch);}
  function stopScan(){scanController?.abort();scanController=null;}
  function reset(){
-  cacheFlush(); controller.abort(); stopScan(); controller=new AbortController();
+  resetRows();displayCovers.clear();cacheFlush(); controller.abort(); stopScan(); controller=new AbortController();
   artistTiles.clear();artistGrid.replaceChildren();artistBody.replaceChildren();artistKey=null;artistSignature='';artistMax=48;
-  artistAnalysis=null;artistAnalysisFor=null;fromArtist=null;infoKey=null;infoNode=null;artistArt=null;artistNodes.clear();
+  artistAnalysis=null;artistAnalysisFor=null;fromArtist=null;returnView=null;infoKey=null;infoNode=null;artistArt=null;artistNodes.clear();
   observer?.disconnect(); pendingThumbs.clear(); thumbCalls.clear(); thumbs.clear(); coverWorkers=0;
   entries=new Map(); tiles.clear(); grid.replaceChildren(); body.replaceChildren(); lastDetailSignature='';
   selected=null; current=null; analysis=null; analysisDirty=true; hadScan=false; stopped=false; truncated=false; maxTiles=48;
@@ -154,7 +196,10 @@ export function createCatalog({api,onPlayAlbum,onPlayFile,getSearch,thumbnail,on
  function stopAudit(){if(inAlbums||inArtists||!scanController)return;stopped=true;stopScan();paint();}
  audit?.addEventListener('click',()=>{if(scanController&&!inAlbums&&!inArtists)stopAudit();else startAudit();});
  function result(){if(analysisDirty){analysis=groupAlbums(files,entries);analysisDirty=false;}return analysis;}
- function coverOf(box,id){
+ function coverOf(box,id,meta=null){
+  const found=!id&&meta?displayCovers.get(albumKey(meta)):null;
+  if(found){if(box.coverArt?.src!==found.src){observer?.unobserve(box);box.coverArt?.remove();const im=make('img');im.alt='';im.referrerPolicy='no-referrer';im.src=found.src;box.prepend(im);box.coverArt=im;box.coverId='known:'+found.src;const mark=box.querySelector('.tile-fallback');if(mark)mark.hidden=true;}return;}
+
   if(box.coverId!==id){observer?.unobserve(box);box.coverId=id;box.coverArt?.remove();box.coverArt=null;const mark=box.querySelector('.tile-fallback');if(mark)mark.hidden=false;}
   const src=id&&thumbs.get(id);
   if(src){if(!box.coverArt){const img=make('img');img.alt='';img.decoding='async';img.src=src;box.prepend(img);box.coverArt=img;const mark=box.querySelector('.tile-fallback');if(mark)mark.hidden=true;}return;}
@@ -199,7 +244,7 @@ export function createCatalog({api,onPlayAlbum,onPlayFile,getSearch,thumbnail,on
   }
   n.querySelector('strong').textContent=row.title;
   n.querySelector('small').textContent=[row.artist,String(row.files.length)+' тр.'].filter(Boolean).join(' · ');
-  coverOf(n,row.coverId);
+  coverOf(n,row.coverId,{album:row.title,artist:row.artist});
   return n;
  }
  function matches(q,row){
@@ -232,13 +277,14 @@ export function createCatalog({api,onPlayAlbum,onPlayFile,getSearch,thumbnail,on
    for(const [i,f] of a.files.entries()){
     const data=entries.get(f.id),n=button('album-track track-row'),label=make('span','track-label',data?.title||f.name.replace(/\.mp3$/i,''));
     n.append(make('span','track-number',String(data?.track||i+1).padStart(2,'0')),label);
-    if(data?.artist)n.append(make('small','track-sub',data.artist));
+    
     n.setAttribute('aria-current',String(f.id===current));n.addEventListener('click',()=>play(findRow()||a,(findRow()||a).files.findIndex(x=>x.id===f.id)));
-    detailNodes.set(f.id,n);list.append(n);
+    detailNodes.set(f.id,n);
+    if(data?.artist){const wrap=make('div','queue-entry'),link=button('credit-link row-credit',data.artist);link.setAttribute('aria-label','Об исполнителе: '+data.artist);link.onclick=()=>jumpArtist(data.artist,link);wrap.append(n,link);list.append(wrap);}else list.append(n);
    }
    body.replaceChildren(hdr,list);
   }
-  coverOf(headerArt,headerCoverId);return true;
+  coverOf(headerArt,headerCoverId,{album:a.title,artist:a.artist});return true;
  }
  function artistResult(){
   const stamp=result();
@@ -250,7 +296,22 @@ export function createCatalog({api,onPlayAlbum,onPlayFile,getSearch,thumbnail,on
   const data=artistResult();return artistKey===noArtist?(data.unknown.length?unknownArtist(data.unknown):null):data.artists.find(a=>a.key===artistKey);
  }
  function openArtist(key){
-  artistKey=key;artistSignature='';paint();artistBack.focus();
+  returnView=null;artistBack.lastChild.nodeValue=' Все исполнители';artistKey=key;artistSignature='';paint();artistBack.focus();
+ }
+ function jumpArtist(name,trigger){
+  const key=artistKeyOf(name);if(!key||!artistResult().artists.some(r=>r.key===key))return;
+  if(!inArtists||artistKey===null||artistKey!==key){
+   returnView={kind:inArtists?'artists':inAlbums?'albums':'tracks',album:selected,artist:artistKey,from:fromArtist,trigger};
+  }
+  artistKey=key;artistSignature='';artistBack.lastChild.nodeValue=returnView?' Назад':' Все исполнители';
+  switchTab('artists');artistBack.focus({preventScroll:true});artistDetail.scrollIntoView({block:'start'});
+ }
+ function notePlayed(id,d){
+  if(!byId.has(id)||!d?.artist)return;
+  // Playback already read these tags. Do not wait for a whole-library scan, and never cache lyrics/audio here.
+  const prev=entries.get(id)||{};
+  entries.set(id,{...prev,album:d.album||prev.album||'',title:d.title||prev.title||'',artist:d.artist,albumArtist:d.albumArtist||prev.albumArtist||'',disc:d.disc??prev.disc,track:d.track??prev.track,genres:d.genres||prev.genres||[],hasCover:!!d.cover||!!prev.hasCover});
+  analysisDirty=true;schedulePaint();
  }
  function displayArtistTile(row){
   let n=artistTiles.get(row.key);
@@ -281,15 +342,15 @@ export function createCatalog({api,onPlayAlbum,onPlayFile,getSearch,thumbnail,on
    const all=button('primary','Воспроизвести все');all.addEventListener('click',()=>play(findArtist()||row));content.append(all);
    hdr.append(artistArt,content);
    const blocks=[hdr];
+   if(row.key!==noArtist){
+    if(infoKey!==row.key){infoKey=row.key;infoNode=createArtistInfo(row.name);}
+    if(infoNode)blocks.push(infoNode);
+   }
    if(row.albums.length){
     const albums=make('section','artist-albums');albums.append(make('h3','','Альбомы'));
     const list=make('div','artist-album-links');
     for(const a of row.albums){const n=button('artist-album-link',a.title);n.addEventListener('click',()=>albumFromArtist(a.key));list.append(n);}
     albums.append(list);blocks.push(albums);
-   }
-   if(row.key!==noArtist){
-    if(infoKey!==row.key){infoKey=row.key;infoNode=createArtistInfo(row.name);}
-    if(infoNode)blocks.push(infoNode);
    }
    const tracks=make('section','artist-tracklist'),list=make('div','album-tracklist');tracks.append(make('h3','','Треки'));
    artistNodes.clear();
@@ -377,12 +438,15 @@ export function createCatalog({api,onPlayAlbum,onPlayFile,getSearch,thumbnail,on
   if(fromArtist!==null){artistKey=fromArtist;fromArtist=null;selected=null;switchTab('artists');artistBack.focus();return;}
   const n=tiles.get(selected);selected=null;paint();(n||albumsTab).focus();
  });
- artistBack.addEventListener('click',()=>{const n=artistTiles.get(artistKey);artistKey=null;paint();(n||artistsTab).focus();});
+ artistBack.addEventListener('click',()=>{
+  if(returnView){const v=returnView;returnView=null;selected=v.album;artistKey=v.artist;fromArtist=v.from;artistSignature='';artistBack.lastChild.nodeValue=' Все исполнители';switchTab(v.kind);
+   if(v.trigger?.isConnected)v.trigger.focus();else (v.kind==='tracks'?tracksTab:v.kind==='albums'?albumsTab:artistsTab).focus();return;}
+  const n=artistTiles.get(artistKey);artistKey=null;paint();(n||artistsTab).focus();});
  function searchChanged(){maxTiles=48;artistMax=48;if(inAlbums&&selected!==null){selected=null;fromArtist=null;}if(inArtists&&artistKey!==null)artistKey=null;paint();}
  function setCurrent(id){
   for(const nodes of [detailNodes,artistNodes]){nodes.get(current)?.setAttribute('aria-current','false');nodes.get(id)?.setAttribute('aria-current','true');}
   current=id;
  }
  switchTab('tracks',false);
- return {setFiles,searchChanged,clear,selectTracks:()=>switchTab('tracks'),selectArtists:()=>switchTab('artists'),activeIsAlbums:()=>inAlbums,activeIsArtists:()=>inArtists,setCurrent,libraryMeta:id=>entries.get(id),startAudit,stopAudit};
+ return {setFiles,resetRows,attachRow,siblingCover,rememberCover,jumpArtist,notePlayed,searchChanged,clear,selectTracks:()=>switchTab('tracks'),selectArtists:()=>switchTab('artists'),activeIsAlbums:()=>inAlbums,activeIsArtists:()=>inArtists,setCurrent,libraryMeta:id=>entries.get(id),startAudit,stopAudit};
 }
