@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#0e1016">
@@ -11,7 +12,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-  <link rel="stylesheet" href="./style.css?v=crossfade1">
+  <link rel="stylesheet" href="./style.css?v=side1">
 </head>
 <body>
   <a class="skip" href="#library">К медиатеке</a>
@@ -30,7 +31,7 @@
         <label class="check"><input id="remember" type="checkbox"> Запомнить ссылку и идентификатор на этом устройстве</label>
         <label class="check"><input id="keepSession" type="checkbox"> Не отключать Диск при обновлении этой вкладки</label>
         <div class="actions"><button id="connect" class="primary">Подключить Диск</button><button id="disconnect">Отключить</button></div>
-        <small>Google даёт разрешение на чтение Диска. Плеер читает выбранную папку, без подпапок и записи. Без галочки доступ остаётся только в памяти страницы. С галочкой временный ключ Google сохраняется в этой вкладке до истечения срока или отключения Диска. На общем устройстве не включай. Если включено «Запомнить ссылку и идентификатор», каталог и теги также сохраняются только на этом устройстве, без ключа доступа в кэше. При открытии карточки для поиска биографии в Википедию может передаваться только имя исполнителя, без треков, названий файлов или доступа к Диску. Если для включённой песни нет обложки, для поиска иллюстрации плеер может отправить в MusicBrainz имя артиста и название релиза или сингла. Вся медиатека не отправляется.</small>
+        <small>Google даёт разрешение на чтение Диска. Плеер читает выбранную папку, без подпапок и записи. Без галочки доступ остаётся только в памяти страницы. С галочкой временный ключ Google сохраняется в этой вкладке до истечения срока или отключения Диска. На общем устройстве не включай. Если включено «Запомнить ссылку и идентификатор», каталог и теги также сохраняются только на этом устройстве, без ключа доступа в кэше. При открытии карточки для поиска биографии в Википедию может передаваться только имя исполнителя, без треков, названий файлов или доступа к Диску. Если для включённой песни нет обложки, для поиска иллюстрации плеер может отправить в MusicBrainz имя артиста и название релиза или сингла. Если в выбранной папке есть частный справочник артистов или обложек, плеер читает его без записи. Для показа выбранной обложки возможен запрос к её источнику. Вся медиатека не отправляется.</small>
         <label class="local-label" for="local">Локальная проверка MP3<input id="local" type="file" accept="audio/mpeg,.mp3" multiple></label>
       </div>
       </details>
@@ -61,7 +62,7 @@
       <section class="panel player" id="player" aria-label="Воспроизведение">
         <div class="player-top"><span class="eyebrow"><span class="live-dot"></span> СЕЙЧАС ИГРАЕТ</span><span class="player-glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2M2 19c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2"/></svg></span></div>
         <div class="record">
-          <div class="art-canvas"><div class="art-placeholder" aria-hidden="true"><span></span><i></i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2M2 19c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2"/></svg></div><img id="art" width="512" height="512" hidden alt="Обложка текущего трека"></div>
+          <div class="art-canvas"><div class="art-placeholder" aria-hidden="true"><span></span><i></i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2M2 19c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2"/></svg></div><img referrerpolicy="no-referrer" id="art" width="512" height="512" hidden alt="Обложка текущего трека"></div>
           <div class="record-copy"><strong id="now">Ничего не играет</strong><button type="button" id="playingArtist" class="credit-link now-credit" hidden></button><p id="album"></p><small id="artNote"></small></div>
         </div>
         <div class="transport">
@@ -77,9 +78,9 @@
     <footer class="signature"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2M2 19c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2"/></svg><span>ВОЛНА</span><span>ЛИЧНАЯ МУЗЫКАЛЬНАЯ БИБЛИОТЕКА</span></footer>
   </main>
   <aside class="mini" id="mini" hidden aria-label="Быстрое управление">
-    <div class="mini-inner"><div class="mini-record"><a href="#player" class="mini-thumb" aria-label="Открыть плеер"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2M2 19c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2"/></svg><img id="miniArt" width="44" height="44" alt="" hidden></a><span class="mini-copy"><a href="#player" id="miniTitle">Ничего не играет</a><button type="button" class="credit-link mini-credit" id="miniSub" hidden></button></span></div><div class="mini-controls"><button id="miniToggle" type="button" aria-label="Воспроизвести" class="mini-toggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M8 5a1 1 0 0 0-1 1v12a1 1 0 0 0 1.53.85l9-6a1 1 0 0 0 0-1.7l-9-6A1 1 0 0 0 8 5Z"/></svg></button><button id="miniNext" type="button" aria-label="Следующий трек"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M6 5a1 1 0 0 0-1 1v12a1 1 0 0 0 1.53.85l9-6a1 1 0 0 0 0-1.7l-9-6A1 1 0 0 0 6 5Z"/><path d="M18 5v14"/></svg></button></div></div>
+    <div class="mini-inner"><div class="mini-record"><a href="#player" class="mini-thumb" aria-label="Открыть плеер"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2M2 19c3 0 3-5 6-5s3 5 6 5 3-5 6-5h2"/></svg><img referrerpolicy="no-referrer" id="miniArt" width="44" height="44" alt="" hidden></a><span class="mini-copy"><a href="#player" id="miniTitle">Ничего не играет</a><button type="button" class="credit-link mini-credit" id="miniSub" hidden></button></span></div><div class="mini-controls"><button id="miniPrev" type="button" aria-label="Предыдущий трек"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M18 5a1 1 0 0 1 1 1v12a1 1 0 0 1-1.53.85l-9-6a1 1 0 0 1 0-1.7l9-6A1 1 0 0 1 18 5Z"/><path d="M6 5v14"/></svg></button><button id="miniToggle" type="button" aria-label="Воспроизвести" class="mini-toggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M8 5a1 1 0 0 0-1 1v12a1 1 0 0 0 1.53.85l9-6a1 1 0 0 0 0-1.7l-9-6A1 1 0 0 0 8 5Z"/></svg></button><button id="miniNext" type="button" aria-label="Следующий трек"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M6 5a1 1 0 0 0-1 1v12a1 1 0 0 0 1.53.85l9-6a1 1 0 0 0 0-1.7l-9-6A1 1 0 0 0 6 5Z"/><path d="M18 5v14"/></svg></button></div></div>
   </aside>
-  <script src="https://accounts.google.com/gsi/client" async></script>
-  <script type="module" src="./app.mjs?v=remote2"></script>
+  <script referrerpolicy="strict-origin-when-cross-origin" src="https://accounts.google.com/gsi/client" async></script>
+  <script type="module" src="./app.mjs?v=side1"></script>
 </body>
 </html>

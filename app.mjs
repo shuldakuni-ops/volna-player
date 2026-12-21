@@ -1,9 +1,10 @@
+import {ART,BIOS,readPrivate,readArt,readBios} from './private-index.mjs?v=side1';
 import {nextRun} from './continuation.mjs?v=profile2';
 import {albumKey,publishedCover} from './cover-lookup.mjs?v=profile2';
-import {folderId,listFiles,tag,shuffled,activeLine,mergeLegacy,tagLength,MAX_TAG} from './core.mjs?v=artists1';
+import {folderId,listFiles,tag,shuffled,activeLine,mergeLegacy,tagLength,MAX_TAG} from './core.mjs?v=side1';
 import {coverCard,embeddedCard,sessionRecord} from './display.mjs?v=album3';
 
-import {createCatalog} from './catalog.mjs?v=remote2';
+import {createCatalog} from './catalog.mjs?v=side1';
 
 const $=id=>document.getElementById(id);
 let audio=$('audio'),spare=document.createElement('audio');
@@ -71,9 +72,15 @@ let url='', abort, generation=0, timed=[], active=-1, scan, connectedFolder='', 
 let continuation=null,pendingNext, expiryTimer, albumOnly=false, localEpoch=0, trackButtons=new Map(), renderedCurrent=-1;
 const catalog=createCatalog({api,onPlayAlbum:playAlbum,onPlayFile:playFromLibrary,getSearch:()=>$('search').value,
  thumbnail:cover=>embeddedCard(cover,192),onViewChange:view=>{if(view==='tracks')render();}});
-function librarySync(){
+async function folderBundle(folder,signal){
+ const listed=[],rows=await listFiles(folder,api,signal,f=>listed.push(f));
+ const [art,bios]=await Promise.all([readPrivate(listed,ART,api,signal),readPrivate(listed,BIOS,api,signal)]);
+ return {rows,art:readArt(art,rows),bios:readBios(bios)};
+}
+function librarySync(bundle=null){
  const scope=connectedFolder&&connectedClient?connectedClient+':'+connectedFolder:'local:'+localEpoch;
  catalog.setFiles(queue,scope,queue.length>0&&!!connectedFolder&&!!remember?.checked);
+ if(bundle)catalog.setCompanions(bundle.art,bundle.bios);
  if(!catalog.activeIsArtists()&&!catalog.activeIsAlbums())render();
 }
 function playAlbum(ids,start=0){
@@ -82,10 +89,10 @@ function playAlbum(ids,start=0){
  albumOnly=true;order=mix?[first,...shuffled(selected.length,true).map(i=>selected[i]).filter(i=>i!==first)]:selected;
  play(order.indexOf(first));
 }
-function playFromLibrary(id){
+function playFromLibrary(id,startPaused=false){
  const i=queue.findIndex(f=>f.id===id);if(i<0)return;
  if(albumOnly||!order.includes(i)){albumOnly=false;order=shuffled(queue.length,mix);}
- play(order.indexOf(i));
+ play(order.indexOf(i),null,startPaused);
 }
 function updateCurrent(){
  const index=cursor<0?-1:order[cursor];
@@ -310,10 +317,10 @@ async function readTag(blob){
  if((!data.album||!data.artist||!data.title)&&blob.size>=128)return mergeLegacy(data,new Uint8Array(await blob.slice(-128).arrayBuffer()));
  return data;
 }
-function showCard(title,artist,album,png,note){
+function showCard(title,artist,album,png,note,source=null){
  $('now').textContent=title;
  renderCredit($('playingArtist'),artist);$('album').textContent=album||'Альбом не указан';
- $('artNote').textContent=note;
+ $('artNote').textContent=note;if(source){const a=document.createElement('a');a.textContent=source.text+' ↗';a.href=source.url;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';$('artNote').append(' · ',a);}
  $('miniTitle').textContent=title;
  renderCredit($('miniSub'),artist);
  const miniArt=$('miniArt');if(png){miniArt.src=png;miniArt.hidden=false;}else{miniArt.hidden=true;miniArt.removeAttribute('src');}
@@ -331,17 +338,19 @@ async function applyCard(file,data,g){
  const real=!!png;
  if(!png)try{png=fallback();}catch{}
  showCard(title,artist,album,png,note);
- if(!real&&artist){
+ if(!real){
   const signal=abort.signal;
   try{
    let actual=await catalog.siblingCover(file.id,data,signal),kind='local';
-   if(!actual&&!signal.aborted){actual=await publishedCover(data,signal);kind='remote';}
+   let privateSource=null;
+   if(!actual&&!signal.aborted){privateSource=await catalog.mappedCover(file,signal);if(privateSource){actual=privateSource.src;kind='sidecar';}}
+   if(!actual&&artist&&!signal.aborted){actual=await publishedCover(data,signal);kind='remote';}
    if(!actual||g!==generation||signal.aborted)return;
-   catalog.rememberCover(file.id,data,actual,kind);showCard(title,artist,album,actual,kind==='remote'?'Обложка релиза · Cover Art Archive':'Обложка из другого трека этого альбома');
+   if(kind!=='sidecar')catalog.rememberCover(file.id,data,actual,kind);showCard(title,artist,album,actual,kind==='sidecar'?'Обложка из справочника папки':kind==='remote'?'Обложка релиза · Cover Art Archive':'Обложка из другого трека этого альбома',privateSource);
   }catch{/* A cover outage never interrupts the playing track. */}
  }
 }
-async function play(i,adopt=null){
+async function play(i,adopt=null,startPaused=false){
   if(i<0||i>=order.length)return;
   continuation=null;retryVisible(false);
   abort?.abort();
@@ -376,12 +385,12 @@ async function play(i,adopt=null){
     if(g!==generation)return;
     url=adopt?.url||URL.createObjectURL(blob);
     if(!adopt){audio.src=url;
-    audio.play().catch(()=>{
+    if(!startPaused)audio.play().catch(()=>{
       if(g===generation&&!controller.signal.aborted&&!audio.error){
         status('Если трек не стартовал сам, нажми ▶ в плеере.');
       }
     });}else{installRemote();updateTransport();}
-    status('Воспроизведение: '+f.name);
+    if(startPaused&&media)media.playbackState='paused';status((startPaused?'На паузе: ':'Воспроизведение: ')+f.name);
     prepareNext();
     try{
       const parsed=await readTag(blob);
@@ -397,7 +406,7 @@ async function play(i,adopt=null){
     }
   }
 }
-function move(d,adopt=null){
+function move(d,adopt=null,startPaused=false){
   if(!order.length)return;
   if(d===1&&cursor>=0&&cursor===order.length-1){
    const tail=futureRun();if(!tail.length)return;
@@ -406,7 +415,7 @@ function move(d,adopt=null){
    albumOnly=false;continuation=null;
   }
   const n=cursor<0?0:cursor+d;
-  if(n>=0&&n<order.length)play(n,adopt);
+  if(n>=0&&n<order.length)play(n,adopt,startPaused);
 }
 onAudio('ended',()=>{
   if(audio.ended&&!audio.error&&url&&audio.currentSrc===url)move(1,finishBlend());
@@ -425,7 +434,7 @@ function syncLyrics(){
   }
 }
 for(const event of ['timeupdate','seeked'])onAudio(event,syncLyrics);
-$('prev').onclick=()=>move(-1);
+$('prev').onclick=previousRemote;$('miniPrev').onclick=previousRemote;
 $('next').onclick=()=>move(1);
 $('shuffle').onclick=()=>{stopBlend();continuation=null;
   const history=order.slice(0,cursor+1);
@@ -443,9 +452,10 @@ $('search').oninput=()=>{render();catalog.searchChanged();};
 // podcast-style time jumps. Re-register after media element/session changes.
 function previousRemote(){
  if(!queue.length)return;
- if(cursor>0){move(-1);return;}
- if(order.length>1){play(order.length-1);return;}
- if(queue.length>1&&cursor>=0){const prev=(order[cursor]-1+queue.length)%queue.length;playFromLibrary(queue[prev].id);return;}
+ const paused=!!url&&audio.paused&&!audio.ended;
+ if(cursor>0){move(-1,null,paused);return;}
+ if(order.length>1){play(order.length-1,null,paused);return;}
+ if(queue.length>1&&cursor>=0){const prev=(order[cursor]-1+queue.length)%queue.length;playFromLibrary(queue[prev].id,paused);return;}
  if(cursor<0)play(0);else if(url)audio.currentTime=0;
 }
 function installRemote(){
@@ -521,13 +531,13 @@ $('connect').onclick=()=>{
             render();
           }
           setToken(r.access_token,r.expires_in);
-          const rows=await listFiles(id,api,s);
+          const bundle=await folderBundle(id,s),rows=bundle.rows;
           if(!s.aborted){
             if(sameFolder)refreshQueue(rows);
             else setQueue(rows);
             connectedFolder=id;
             connectedClient=cid;
-            saveSession();librarySync();
+            saveSession();librarySync(bundle);
             status(rows.length?'Google Drive: '+rows.length+' MP3.':'В этой папке нет MP3 (подпапки не сканируются).');
             $('connect').disabled=false;
           }
@@ -554,8 +564,8 @@ async function restoreTab(){
  scan?.abort();const ctrl=new AbortController();scan=ctrl;$('connect').disabled=true;
  status('Восстанавливаю подключение этой вкладки…');
  try{
-  const rows=await listFiles(saved.folder,api,ctrl.signal);if(ctrl.signal.aborted)return;
-  connectedFolder=saved.folder;connectedClient=saved.cid;setQueue(rows);librarySync();
+  const bundle=await folderBundle(saved.folder,ctrl.signal),rows=bundle.rows;if(ctrl.signal.aborted)return;
+  connectedFolder=saved.folder;connectedClient=saved.cid;setQueue(rows);librarySync(bundle);
   status('Google Drive: '+rows.length+' MP3. Подключение восстановлено.');
  }catch(e){if(!ctrl.signal.aborted){clearToken();status(e.message);}}
  finally{if(scan===ctrl)$('connect').disabled=false;}
@@ -564,6 +574,7 @@ function mmss(t){if(!Number.isFinite(t)||t<0)return '0:00';return Math.floor(t/6
 function updateTransport(){
  const playing=!!audio.getAttribute('src')&&!audio.paused,have=queue.length>0, valid=Number.isFinite(audio.duration)&&audio.duration>0;
  for(const id of ['mainToggle','miniToggle']){const el=$(id);if(!el)continue;el.disabled=!have;el.dataset.playing=String(playing);el.setAttribute('aria-label',playing?'Пауза':'Воспроизвести');}
+ if($('miniPrev'))$('miniPrev').disabled=cursor<0||queue.length<2;
  if($('miniNext'))$('miniNext').disabled=cursor<0||queue.length===0;
  if($('seek')){$('seek').disabled=!valid;$('seek').max=valid?audio.duration:100;$('seek').value=valid?audio.currentTime:0;
  const p=valid?Math.max(0,Math.min(100,audio.currentTime/audio.duration*100)):0;$('seek').style.setProperty('--progress',p+'%');$('seek').setAttribute('aria-valuetext',mmss(audio.currentTime)+' / '+mmss(audio.duration));}

@@ -30,3 +30,6 @@ const {nextRun}=await import('./continuation.mjs');assert.deepEqual(nextRun(4,1,
 console.log('PASS: end of album prefers another release, handles shuffle and tiny libraries.');
 
 assert.ok(readResult(wiki([page('Synthetic','Synthetic was a French electronic music duo.')]),'Synthetic','en'));assert.ok(readResult(wiki([page('Пример','Пример — французский электронный дуэт.')]),'Пример','ru'));
+
+for(const n of ['$uicideboy$','Suicideboys','Suicideboy$'])assert.match(createArtistInfo(n).children[1].textContent,/Ruby da Cherry/);
+const duo=createArtistInfo('163ONMYNECK feat. $uicideboy$');assert.match(duo.children[1].textContent,/Совместная запись/);assert.equal(duo.children[2].children.length,2);

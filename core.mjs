@@ -3,13 +3,14 @@ export function folderId(x){
  try{const u=new URL(x); if(u.origin==='https://drive.google.com'){const id=u.pathname.match(/\/folders\/([\w-]+)/)?.[1]||u.searchParams.get('id'); if(id&&/^[\w-]{10,}$/.test(id))return id;}}catch{}
  throw Error('Нужна ссылка на папку Google Drive или её ID.');
 }
-export async function listFiles(id, api, signal){
+export async function listFiles(id, api, signal, onCompanion=null){
  const found=new Map(), seen=new Set(); let page='';
  do{
   const p=new URLSearchParams({q:"'"+folderId(id)+"' in parents and trashed=false",fields:'nextPageToken,files(id,name,mimeType,modifiedTime,size)',pageSize:'1000',orderBy:'name_natural'});
   if(page)p.set('pageToken',page);
   const j=await (await api('files?'+p,signal)).json();
   for(const f of j.files||[]){
+   if(f.name==='.volna-artwork-v1.json'||f.name==='.volna-artists-v1.json'){onCompanion?.(f);continue;}
    if(f.id&&(/\.mp3$/i.test(f.name)||f.mimeType==='audio/mpeg')&&f.mimeType!=='application/vnd.google-apps.folder')found.set(f.id,f);
   }
   page=j.nextPageToken||''; if(page&&seen.has(page))throw Error('Диск повторил страницу списка.'); seen.add(page);

@@ -95,3 +95,12 @@ button.credit-link,.tracks button.credit-link{border:0;background:transparent;co
 .queue-art{position:relative;display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:6px;overflow:hidden;background:linear-gradient(130deg,#50466d,#253e4a);color:#e2d9f7}.queue-art img{height:100%;width:100%;object-fit:cover}.queue-entry:not(:has(.row-credit:not([hidden]))){grid-template-columns:1fr}
 
 .fade-settings{margin:8px 0;border-top:1px solid var(--rim);padding:10px 0;color:var(--muted);font-size:13px}.fade-settings summary{cursor:pointer}.fade-settings label{margin:10px 0 3px;display:flex;align-items:center;justify-content:space-between;color:var(--ink)}.fade-settings small{display:block;line-height:1.45}.fade-settings input{width:100%;accent-color:var(--accent)}
+
+/* The unlayered artist-header rule previously painted mint text on a mint button. */
+.artist-header button.primary,.artist-header button.primary:hover,.artist-header button.primary:focus-visible{color:#102419;-webkit-text-fill-color:#102419;background:#bcf9d7;border-color:transparent}.artist-header button.primary:disabled{opacity:.6}#artNote a{color:var(--accent);text-decoration:underline}
+
+.mini-controls{flex:none}.mini-controls button{min-width:44px;min-height:44px;flex:none}.mini-record{flex:1;overflow:hidden}.mini-copy{overflow:hidden}.mini-thumb{flex:none}
+@media(max-width:370px){.mini{padding-left:6px;padding-right:6px}.mini-inner,.mini-record{gap:4px}.mini-controls{gap:0}.mini-thumb{width:34px;height:34px}}
+.record-copy .now-credit,.mini-copy .mini-credit{text-decoration:none}.record-copy .now-credit:hover,.mini-copy .mini-credit:hover{color:#e4ffef;background:#273a34}.now-credit:focus-visible,.mini-credit:focus-visible{outline:2px solid #bcf9d7;outline-offset:1px}
+
+.artist-member{flex:1 1 260px;min-width:0}.artist-member h4{margin:5px 0}.artist-member a{display:inline-block;margin:4px 10px 4px 0}
