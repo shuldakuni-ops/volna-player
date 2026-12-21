@@ -111,3 +111,5 @@ a:any-link,button,summary,[role="link"]{text-decoration:none}
 a.artist-info-source,#artNote a{display:inline-block;max-width:100%;padding:4px 8px;border:1px solid #406054;border-radius:8px;color:#c3f6da;background:#202e2c;font-weight:650;overflow-wrap:anywhere}
 :is(a:any-link,button.credit-link,[role="link"],summary):focus-visible{outline:2px solid #bcf9d7;outline-offset:2px}
 @media(hover:hover){:is(a.artist-info-source,#artNote a,button.credit-link,.tracks button.credit-link):hover{color:#e5fff0;background:#2c4239}:is(.brand,#miniTitle):hover{color:#bcf9d7}}
+
+@media(max-width:400px){.artist-header{grid-template-columns:clamp(62px,22vw,88px) minmax(0,1fr)}.artist-header .album-header-text{min-width:0}.artist-header button.primary{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.2}}
