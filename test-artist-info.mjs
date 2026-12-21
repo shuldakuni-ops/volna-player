@@ -5,7 +5,7 @@ const wiki=(pages,redirects=[])=>({query:{pages,redirects}});
 const page=(title,extract,extra={})=>({ns:0,title,extract,...extra});
 const hit=wiki([page('Volna Fixture (singer)','Volna Fixture is a singer and songwriter.')]);
 const alias=wiki([page('Другой псевдоним','Другой псевдоним — российский рэпер и композитор.')],[{from:'Артист',to:'Другой псевдоним'}]);
-assert.match(readResult(hit,'Volna Fixture','en').text,/singer/);
+assert.match(readResult(hit,'Volna Fixture','en').text,/вокал, автор песен/);
 assert.match(readResult(alias,'Артист','ru').links[0][1],/^https:\/\/ru\.wikipedia.org\/wiki\//);
 assert.equal(readResult(wiki([page('X','X is a singer.',{pageprops:{disambiguation:''}})]),'X','en'),null);
 assert.equal(readResult(wiki([page('X','X is an album by rapper Y.')]),'X','en'),null);
@@ -17,7 +17,7 @@ globalThis.document={createElement:el};
 for(const name of ['163ONMYNECK','163 on my neck','163 он май нек','163 Он Май Нэк']){
  const card=createArtistInfo(name);assert.equal(artistKeyOf(name),'163onmyneck');assert.match(card.children[1].textContent,/No Offence/);assert.match(card.children[2].children[0].href,/the-flow\.ru/);
 }assert.equal(calls.length,0);
-const both=await Promise.all([resolveArtist('Volna Fixture'),resolveArtist('Volna Fixture')]);assert.equal(both[0],both[1]);assert.match(both[0].text,/songwriter/);assert.equal(calls.length,2);
+const both=await Promise.all([resolveArtist('Volna Fixture'),resolveArtist('Volna Fixture')]);assert.equal(both[0],both[1]);assert.match(both[0].text,/автор песен/);assert.equal(calls.length,2);
 assert.equal((await resolveArtist('Volna Fixture')).text,both[0].text);assert.equal(calls.length,2);
 assert.ok(calls.every(({options})=>options.credentials==='omit'&&options.referrerPolicy==='no-referrer'));
 globalThis.fetch=async()=>{throw Error('offline')};assert.deepEqual(await resolveArtist('No connection fixture'),{offline:true});
@@ -33,3 +33,17 @@ assert.ok(readResult(wiki([page('Synthetic','Synthetic was a French electronic m
 
 for(const n of ['$uicideboy$','Suicideboys','Suicideboy$'])assert.match(createArtistInfo(n).children[1].textContent,/Ruby da Cherry/);
 const duo=createArtistInfo('163ONMYNECK feat. $uicideboy$');assert.match(duo.children[1].textContent,/Совместная запись/);assert.equal(duo.children[2].children.length,2);
+
+const mixed=wiki([page('Mixed','Mixed is a singer and songwriter.')]);
+assert.equal(readResult(mixed,'Mixed','ru'),null);
+assert.ok(!readResult(mixed,'Mixed','en').text.includes('Mixed is a singer'));
+const mapped=wiki([page('Public Fixture','Public Fixture is a composer.',{langlinks:[{lang:'ru',title:'Публичный пример'}]})]);
+globalThis.fetch=async url=>({ok:true,json:async()=>url.includes('en.wikipedia')?mapped:decodeURIComponent(url).includes('Публичный+пример')?wiki([page('Публичный пример','Публичный пример — российский композитор и музыкант.')]):wiki([])});
+assert.match((await resolveArtist('Public Fixture')).text,/российский композитор/);
+assert.match((await resolveArtist('163ONMYNECK')).text,/по смыслу — «Без обид»/);
+assert.match((await resolveArtist('$uicideboy$')).text,/Руби да Черри/);
+assert.match((await resolveArtist('$uicideboy$')).text,/буквально — «Я хочу умереть в Новом Орлеане»/);
+const foreign=new Map([['foreign fixture',{text:'This is a fictional artist with an English introduction only.',links:[]}]]);
+assert.notEqual(createArtistInfo('Foreign Fixture',foreign).children[1].textContent,foreign.get('foreign fixture').text);
+assert.deepEqual(await resolveArtist('private@example.com'),{missing:true});
+console.log('PASS: Russian editorial and sidecar guard, alternate Russian interwiki, Russian-only English fallback and name privacy.');

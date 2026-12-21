@@ -76,7 +76,7 @@ body:has(.mini[hidden]){padding-bottom:0}
  .artist-album-link{font-size:12px;font-weight:690;border-radius:999px;background:#222839;color:#dddff1;white-space:normal;overflow-wrap:anywhere;max-width:100%}
  .artist-tracklist{display:grid;gap:2px}
  .artist-info{margin:14px 0;padding:13px;border:1px solid #3d4760;border-radius:13px;background:#1a2030;overflow-wrap:anywhere}
- .artist-info-lead{font-size:13px;color:var(--muted);line-height:1.45}.artist-info-results{display:grid;gap:6px;margin-top:8px}.artist-info-option{text-align:left;font-size:13px}.artist-info-source{color:var(--accent);font-size:12px;text-decoration:underline;text-underline-offset:.18em}
+ .artist-info-lead{font-size:13px;color:var(--muted);line-height:1.45}.artist-info-results{display:grid;gap:6px;margin-top:8px}.artist-info-option{text-align:left;font-size:13px}.artist-info-source{color:var(--accent);font-size:12px;text-decoration:none}
  @media(hover:hover){.artist-tile:hover{border-color:#7784a6;background-color:#252b3e}}
 }
 @layer responsive{
@@ -85,7 +85,7 @@ body:has(.mini[hidden]){padding-bottom:0}
 }
 
 /* Artist credits are separate controls: navigating never starts or restarts music. */
-button.credit-link,.tracks button.credit-link{border:0;background:transparent;color:var(--accent);padding:3px 4px;min-height:28px;width:fit-content;max-width:100%;font:inherit;text-align:left;text-decoration:underline;text-decoration-color:#739b85;text-underline-offset:.2em;cursor:pointer}
+button.credit-link,.tracks button.credit-link{border:0;background:transparent;color:var(--accent);padding:3px 4px;min-height:28px;width:fit-content;max-width:100%;font:inherit;text-align:left;text-decoration:none;cursor:pointer}
 .credit-link:focus-visible,.lyric-line:focus-visible,#miniTitle:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .mini-copy{min-width:0;display:grid;align-content:center}.mini-copy #miniTitle{color:inherit;text-decoration:none;font-weight:720}.mini-copy .mini-credit{display:block;max-width:100%;min-height:26px;padding:2px 0;font-size:12px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}button.credit-link[hidden]{display:none}
 .record-copy .now-credit{margin-top:5px;font-weight:650}.queue-entry{display:grid;align-items:center;gap:4px;grid-template-columns:minmax(0,1fr) minmax(0,32%)}.queue-entry .row-credit,.tracks .queue-entry .row-credit{justify-self:end;font-size:12px;min-height:44px;max-width:100%;overflow-wrap:anywhere}
@@ -97,10 +97,17 @@ button.credit-link,.tracks button.credit-link{border:0;background:transparent;co
 .fade-settings{margin:8px 0;border-top:1px solid var(--rim);padding:10px 0;color:var(--muted);font-size:13px}.fade-settings summary{cursor:pointer}.fade-settings label{margin:10px 0 3px;display:flex;align-items:center;justify-content:space-between;color:var(--ink)}.fade-settings small{display:block;line-height:1.45}.fade-settings input{width:100%;accent-color:var(--accent)}
 
 /* The unlayered artist-header rule previously painted mint text on a mint button. */
-.artist-header button.primary,.artist-header button.primary:hover,.artist-header button.primary:focus-visible{color:#102419;-webkit-text-fill-color:#102419;background:#bcf9d7;border-color:transparent}.artist-header button.primary:disabled{opacity:.6}#artNote a{color:var(--accent);text-decoration:underline}
+.artist-header button.primary,.artist-header button.primary:hover,.artist-header button.primary:focus-visible{color:#102419;-webkit-text-fill-color:#102419;background:#bcf9d7;border-color:transparent}.artist-header button.primary:disabled{opacity:.6}#artNote a{color:var(--accent);text-decoration:none}
 
 .mini-controls{flex:none}.mini-controls button{min-width:44px;min-height:44px;flex:none}.mini-record{flex:1;overflow:hidden}.mini-copy{overflow:hidden}.mini-thumb{flex:none}
 @media(max-width:370px){.mini{padding-left:6px;padding-right:6px}.mini-inner,.mini-record{gap:4px}.mini-controls{gap:0}.mini-thumb{width:34px;height:34px}}
 .record-copy .now-credit,.mini-copy .mini-credit{text-decoration:none}.record-copy .now-credit:hover,.mini-copy .mini-credit:hover{color:#e4ffef;background:#273a34}.now-credit:focus-visible,.mini-credit:focus-visible{outline:2px solid #bcf9d7;outline-offset:1px}
 
 .artist-member{flex:1 1 260px;min-width:0}.artist-member h4{margin:5px 0}.artist-member a{display:inline-block;margin:4px 10px 4px 0}
+
+/* Navigation is signalled by the accent, source chips and their ↗ icon,
+   with a strong keyboard ring rather than a permanent underline. */
+a:any-link,button,summary,[role="link"]{text-decoration:none}
+a.artist-info-source,#artNote a{display:inline-block;max-width:100%;padding:4px 8px;border:1px solid #406054;border-radius:8px;color:#c3f6da;background:#202e2c;font-weight:650;overflow-wrap:anywhere}
+:is(a:any-link,button.credit-link,[role="link"],summary):focus-visible{outline:2px solid #bcf9d7;outline-offset:2px}
+@media(hover:hover){:is(a.artist-info-source,#artNote a,button.credit-link,.tracks button.credit-link):hover{color:#e5fff0;background:#2c4239}:is(.brand,#miniTitle):hover{color:#bcf9d7}}
